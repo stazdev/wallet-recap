@@ -27,11 +27,27 @@ export function ShareSheet({ card, onClose }: { card: SharePayload; onClose: () 
   const [canNativeShare, setCanNativeShare] = useState(false);
 
   const q = shareQuery(card);
-  const { link, image } = useMemo(() => {
+  const { longLink, image } = useMemo(() => {
     const origin = typeof window === "undefined" ? "" : window.location.origin;
-    return { link: `${origin}/share?${q}`, image: `/api/og?${q}` };
+    return { longLink: `${origin}/share?${q}`, image: `/api/og?${q}` };
   }, [q]);
   const text = shareText(card);
+
+  // Short link (/s/<id>) saved on the server; falls back to the long /share?… link.
+  const [shortLink, setShortLink] = useState<string | null>(null);
+  const [linkReady, setLinkReady] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/share", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(card) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: { path?: string } | null) => alive && res?.path && setShortLink(`${window.location.origin}${res.path}`))
+      .catch(() => {})
+      .finally(() => alive && setLinkReady(true));
+    return () => {
+      alive = false;
+    };
+  }, [card]);
+  const link = shortLink ?? longLink;
 
   useGSAP(() => gsap.fromTo(sheet.current, { yPercent: 100 }, { yPercent: 0, duration: 0.6, ease: "expo.out" }), { scope: sheet });
 
@@ -87,17 +103,21 @@ export function ShareSheet({ card, onClose }: { card: SharePayload; onClose: () 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={image} alt={card.value ? `${card.title}: ${card.value}` : card.title} width={1200} height={630} className="aspect-[1200/630] w-full rounded-[20px] bg-white/60" />
 
-        <div className="mt-4 flex flex-col gap-2.5">
-          <button onClick={postOnX} className={`btn-dark ${btn}`}>
+        <p className="mt-3 truncate text-center font-mono text-xs text-ink-soft">
+          {linkReady ? link.replace(/^https?:\/\//, "") : "Making your link…"}
+        </p>
+
+        <div className="mt-3 flex flex-col gap-2.5">
+          <button onClick={postOnX} disabled={!linkReady} className={`btn-dark ${btn}`}>
             <XMark className="size-[18px]" /> Post on X
           </button>
           {canNativeShare && (
-            <button onClick={nativeShare} className={`glass ${btn}`}>
+            <button onClick={nativeShare} disabled={!linkReady} className={`glass ${btn} disabled:opacity-40`}>
               <Share className="size-[18px]" strokeWidth={1.8} /> Share…
             </button>
           )}
           <div className="grid grid-cols-2 gap-2.5">
-            <button onClick={copy} className={`glass ${btn}`}>
+            <button onClick={copy} disabled={!linkReady} className={`glass ${btn} disabled:opacity-40`}>
               {copied ? <Check className="size-[18px] text-gain" strokeWidth={2.4} /> : <Link2 className="size-[18px]" strokeWidth={1.8} />}
               {copied ? "Copied" : "Copy link"}
             </button>

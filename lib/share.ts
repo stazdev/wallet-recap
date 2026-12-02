@@ -27,7 +27,8 @@ export function readShare(sp: Record<string, string | string[] | undefined>): Sh
 
 /** Text for an X post. Plain words, the number first. */
 export function shareText(p: SharePayload) {
-  const what = p.value ? `${p.title}: ${p.value}` : p.title;
+  // "~+$1,672" reads oddly in a post; say "about +$1,672".
+  const what = p.value ? `${p.title}: ${p.value.replace(/^~/, "about ")}` : p.title;
   return `${what}${p.period ? ` (${p.period})` : ""}. My Solana wallet recap, data by @coingecko_api`;
 }
 
