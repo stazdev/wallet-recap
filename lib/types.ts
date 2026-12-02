@@ -10,6 +10,8 @@ export interface RecapCard {
   context?: string;
   /** Optional token involved */
   token?: { address: string; symbol: string; logo?: string };
+  /** Optional action button, e.g. "Clean it up" → wallet health */
+  cta?: { label: string; href: string };
 }
 
 export interface Recap {

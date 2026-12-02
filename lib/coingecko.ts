@@ -232,31 +232,47 @@ export async function getTokensMulti(tokens: string[]) {
   return results.flatMap((r) => r.data);
 }
 
+/** What the recap needs to know about a coin right now. */
+export interface TokenSnapshot {
+  address: string;
+  logo?: string;
+  priceUsd: number | null;
+  /** Liquidity across the coin's pools */
+  reserveUsd: number;
+  /** The coin's main pool, for price history */
+  topPool?: string;
+}
+
 /**
- * Logo URL per token (missing when CoinGecko has none). Fetched 30 at a time via
- * tokens/multi and cached for a day per batch, since logos rarely change.
+ * Logo, price, liquidity and main pool per token, from tokens/multi (30 per call).
+ * Cached 10 minutes per batch: fresh enough for a recap, cheap on repeat views.
  */
-export async function getTokenLogos(tokens: string[]): Promise<Map<string, string>> {
+export async function getTokenSnapshots(tokens: string[]): Promise<Map<string, TokenSnapshot>> {
   const unique = [...new Set(tokens)].sort();
   const chunks: string[][] = [];
   for (let i = 0; i < unique.length; i += 30) chunks.push(unique.slice(i, i + 30));
-  const maps = await Promise.all(
+  const lists = await Promise.all(
     chunks.map((c) =>
-      cached(key("logos", c.join(",")), TTL.tokenInfo, async () => {
-        const res = await cgGet<JsonApi<{ address?: string; image_url?: string | null }>>(
-          `/onchain/networks/${NETWORK}/tokens/multi/${c.join(",")}`,
-        );
-        const out: Record<string, string> = {};
-        for (const d of res.data) {
-          const url = d.attributes.image_url;
-          const addr = d.attributes.address ?? d.id.replace(/^solana_/, "");
-          if (url && !url.includes("missing")) out[addr] = url;
-        }
-        return out;
+      cached(key("snap", c.join(",")), TTL.walletPnl, async () => {
+        type Attrs = { address?: string; image_url?: string | null; price_usd?: Num; total_reserve_in_usd?: Num };
+        const res = await cgGet<{
+          data: { id: string; attributes: Attrs; relationships?: { top_pools?: { data?: { id: string }[] } } }[];
+        }>(`/onchain/networks/${NETWORK}/tokens/multi/${c.join(",")}`, { include: "top_pools" });
+        return res.data.map((d): TokenSnapshot => {
+          const a = d.attributes;
+          const url = a.image_url;
+          return {
+            address: a.address ?? d.id.replace(/^solana_/, ""),
+            logo: url && !url.includes("missing") ? url : undefined,
+            priceUsd: a.price_usd == null ? null : num(a.price_usd) || null,
+            reserveUsd: num(a.total_reserve_in_usd),
+            topPool: d.relationships?.top_pools?.data?.[0]?.id.replace(/^solana_/, ""),
+          };
+        });
       }),
     ),
   );
-  return new Map(maps.flatMap((m) => Object.entries(m)));
+  return new Map(lists.flat().map((t) => [t.address, t]));
 }
 
 export async function getTokenPrices(tokens: string[]) {
@@ -271,7 +287,7 @@ export async function getTokenPrices(tokens: string[]) {
 export async function getPoolOhlcv(
   pool: string,
   timeframe: "day" | "hour" | "minute",
-  opts: { aggregate?: number; before_timestamp?: number; limit?: number } = {},
+  opts: { aggregate?: number; before_timestamp?: number; limit?: number; token?: string } = {},
 ) {
   return cached(key("ohlcv", pool, timeframe, JSON.stringify(opts)), TTL.tokenInfo, () =>
     cgGet<{ data: { attributes: { ohlcv_list: [number, number, number, number, number, number][] } } }>(

@@ -14,3 +14,14 @@ export function pct(n: number) {
 export function sol(lamports: number) {
   return `${(lamports / 1e9).toFixed(lamports < 1e8 ? 4 : 2)} SOL`;
 }
+
+/** Token price in plain decimals, even for tiny memecoin prices ($0.000000260, never 2.6e-7). */
+export function price(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return "$0";
+  if (n >= 1) return `$${n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}`;
+  const decimals = Math.min(12, Math.max(4, -Math.floor(Math.log10(n)) + 2));
+  return `$${n.toFixed(decimals)}`;
+}
+
+/** "3.2×" style multiple. */
+export const times = (n: number) => `${n >= 10 ? Math.round(n) : n.toFixed(1)}×`;

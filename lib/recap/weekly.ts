@@ -2,14 +2,14 @@ import "server-only";
 import { pct, usd } from "../format";
 import { periodWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
-import { coinActivity, fetchLogos, fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
+import { deadCoins, fetchHoldings, fetchSnapshots, holdingMoves } from "./insights";
+import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
 
 /**
- * Weekly recap (3–5 cards). Day 2 work:
- * - add holdings value change to netUsd (balances now vs 7d ago)
- * - "What changed" card from balances + 7d price change
- * - "New dead tokens" card from classify.ts
- * - quiet-week variant (never an empty screen)
+ * Weekly (and monthly) recap, 4–6 cards:
+ * net result · what changed (or a quiet-week card) · coins you traded · best move ·
+ * worst move · coins that are already dead (with a cleanup button).
+ * Still to do for monthly: activity vs last month, most traded coin.
  */
 export async function buildWeekly(address: string): Promise<Recap> {
   return buildShortRecap(address, "week");
@@ -23,24 +23,70 @@ export const moveCard = (id: string, title: string, m: Move, logo?: string): Rec
   token: { address: m.token, symbol: m.symbol, logo },
 });
 
+/** "A, B and 3 more" */
+export function listNames(names: string[], max = 2) {
+  if (names.length <= max) return names.join(" and ");
+  return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
+}
+
 export async function buildShortRecap(address: string, period: "week" | "month"): Promise<Recap> {
+  const days = period === "week" ? 7 : 30;
+  const label = period;
   const { from, to } = periodWindow(period);
-  const [{ trades, truncated }, pnl] = await Promise.all([fetchTrades(address, from, to), fetchPnl(address)]);
+  const [{ trades, truncated }, pnl, holdings] = await Promise.all([fetchTrades(address, from, to), fetchPnl(address), fetchHoldings(address)]);
   const t = totals(trades);
   const moves = movesInPeriod(trades, pnl);
-  const label = period === "week" ? "week" : "month";
+  const coins = coinActivity(trades, pnl);
 
-  const cards: RecapCard[] = [
-    {
+  // One batch for logos, prices, liquidity and main pools of everything we show.
+  const snaps = await fetchSnapshots([...coins.map((c) => c.address), ...holdings.map((h) => h.address), moves.best?.token, moves.worst?.token]);
+  for (const c of coins) c.logo = snaps.get(c.address)?.logo;
+  const movers = await holdingMoves(holdings, snaps, days);
+
+  // Net result = what you made or lost on sells (vs what you paid) + how the coins you
+  // still hold moved in price. Plain "sold minus bought" would count every buy as a loss.
+  const realized = moves.all.reduce((s, m) => s + m.gainUsd, 0);
+  const onHoldings = movers.reduce((s, m) => s + m.changeUsd, 0);
+  const net = realized + onHoldings;
+  const heldValue = movers.reduce((s, m) => s + m.valueUsd, 0);
+  const heldPct = heldValue - onHoldings > 0 ? (onHoldings / (heldValue - onHoldings)) * 100 : 0;
+
+  const cards: RecapCard[] = [];
+  const quiet = trades.length === 0;
+
+  if (quiet) {
+    const top = movers[0];
+    cards.push({
+      id: "quiet",
+      title: `A quiet ${label}`,
+      value: movers.length ? pct(heldPct) : "No trades",
+      context: movers.length
+        ? `No trades this ${label}. Your coins moved ${pct(heldPct)} (${usd(onHoldings, { sign: true, estimate: true })})${top ? `, led by ${top.symbol} ${pct(top.changePct)}` : ""}.`
+        : `No trades this ${label}, and nothing you hold moved much.`,
+    });
+  } else {
+    cards.push({
       id: "net",
       title: `Your ${label} in one number`,
-      value: usd(t.cashFlowUsd, { sign: true, estimate: true }),
-      context: `${t.trades} trades across ${t.tokensTouched} tokens`,
-    },
-  ];
-  const coins = coinActivity(trades, pnl);
-  const logos = await fetchLogos([...coins.map((c) => c.address), moves.best?.token, moves.worst?.token]);
-  for (const c of coins) c.logo = logos.get(c.address);
+      value: usd(net, { sign: true, estimate: true }),
+      context:
+        movers.length > 0
+          ? `${usd(realized, { sign: true })} on what you sold, ${usd(onHoldings, { sign: true })} on what you still hold`
+          : `${usd(realized, { sign: true })} on what you sold · ${t.trades} trades`,
+    });
+    const top = movers[0];
+    if (top && Math.abs(top.changePct) >= 1) {
+      const second = movers[1] && Math.abs(movers[1].changePct) >= 1 ? movers[1] : undefined;
+      cards.push({
+        id: "changed",
+        title: "What changed",
+        value: `${top.symbol} ${pct(top.changePct)}`,
+        context: `Your ${top.symbol} is worth ${usd(top.valueUsd)}, ${usd(top.changeUsd, { sign: true })} this ${label}${second ? `. ${second.symbol} ${pct(second.changePct)}` : ""}.`,
+        token: { address: top.address, symbol: top.symbol, logo: snaps.get(top.address)?.logo },
+      });
+    }
+  }
+
   if (coins.length)
     cards.push({
       id: "coins",
@@ -48,10 +94,18 @@ export async function buildShortRecap(address: string, period: "week" | "month")
       value: `${t.tokensTouched} coin${t.tokensTouched === 1 ? "" : "s"}`,
       context: `${coins.length > 8 ? `Your top 8 of ${t.tokensTouched}` : "Every coin you touched"} this ${label}`,
     });
-  if (moves.best) cards.push(moveCard("best", "Best move", moves.best, logos.get(moves.best.token)));
-  if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst, logos.get(moves.worst.token)));
-  if (trades.length === 0)
-    cards.push({ id: "quiet", title: `No trades this ${label}`, context: "TODO: show how your holdings moved instead" });
+  if (moves.best) cards.push(moveCard("best", "Best move", moves.best, snaps.get(moves.best.token)?.logo));
+  if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst, snaps.get(moves.worst.token)?.logo));
+
+  const dead = deadCoins(coins, snaps);
+  if (dead?.length)
+    cards.push({
+      id: "dead",
+      title: "Already dead",
+      value: `${dead.length} coin${dead.length === 1 ? "" : "s"}`,
+      context: `${listNames(dead.map((d) => d.symbol))} ${dead.length === 1 ? "has" : "have"} almost no one trading ${dead.length === 1 ? "it" : "them"} anymore, so ${dead.length === 1 ? "it's" : "they're"} hard to sell.`,
+      cta: { label: "Clean up my wallet", href: `/health/${address}#cleanup` },
+    });
 
   return {
     address,
@@ -60,7 +114,7 @@ export async function buildShortRecap(address: string, period: "week" | "month")
     to: to.toISOString(),
     currency: "usd",
     cards,
-    totals: { netUsd: t.cashFlowUsd, trades: t.trades, tokensTouched: t.tokensTouched, volumeUsd: t.volumeUsd },
+    totals: { netUsd: net, trades: t.trades, tokensTouched: t.tokensTouched, volumeUsd: t.volumeUsd },
     coins,
     truncated,
     generatedAt: new Date().toISOString(),
