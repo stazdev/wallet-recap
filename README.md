@@ -19,22 +19,23 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko API)**, **Analy
 2. [Screenshots](#screenshots)
 3. [Project status](#project-status)
 4. [How it works](#how-it-works)
-5. [How CoinGecko API is used](#how-coingecko-api-is-used)
-6. [How Solana is used](#how-solana-is-used)
-7. [How each number is calculated](#how-each-number-is-calculated)
-8. [Token health rules](#token-health-rules)
-9. [Cleanup and safety](#cleanup-and-safety)
-10. [Tech stack](#tech-stack)
-11. [Project structure](#project-structure)
-12. [Getting started](#getting-started)
-13. [Environment variables](#environment-variables)
-14. [API routes](#api-routes)
-15. [Caching and API budget](#caching-and-api-budget)
-16. [Things we learned about the API](#things-we-learned-about-the-api)
-17. [Testing](#testing)
-18. [Deploying](#deploying)
-19. [Roadmap](#roadmap)
-20. [Attribution](#attribution)
+5. [Design](#design)
+6. [How CoinGecko API is used](#how-coingecko-api-is-used)
+7. [How Solana is used](#how-solana-is-used)
+8. [How each number is calculated](#how-each-number-is-calculated)
+9. [Token health rules](#token-health-rules)
+10. [Cleanup and safety](#cleanup-and-safety)
+11. [Tech stack](#tech-stack)
+12. [Project structure](#project-structure)
+13. [Getting started](#getting-started)
+14. [Environment variables](#environment-variables)
+15. [API routes](#api-routes)
+16. [Caching and API budget](#caching-and-api-budget)
+17. [Things we learned about the API](#things-we-learned-about-the-api)
+18. [Testing](#testing)
+19. [Deploying](#deploying)
+20. [Roadmap](#roadmap)
+21. [Attribution](#attribution)
 
 ---
 
@@ -75,8 +76,8 @@ _TODO: add 2–4 screenshots or GIFs._
 | Wallet health classification | 🟡 Rules done; token market data parsing not yet verified with real responses |
 | Cleanup transactions (close, burn + close) | 🟡 Built; not yet tested on devnet or mainnet |
 | Dust sweep via Jupiter | ⬜ Stub (should-have) |
-| Share card image | ✅ Route works; design waits for the UI reference |
-| UI | 🟡 Plain placeholders; final design waits for the UI reference |
+| Share card image | ✅ Route works; visual design still to match the app theme |
+| UI | ✅ Flat frosted theme with GSAP motion on landing, story, summary and health |
 
 ---
 
@@ -193,12 +194,26 @@ These rules are not optional:
 
 ---
 
+## Design
+
+Flat and soft: a warm-gray background, frosted tiles with large rounded corners, one lime accent and dark pill buttons. **No drop shadows anywhere.**
+
+- **Big title:** a giant faded word at the top of the home and health screens ("RECAP", "HEALTH"), letters rising in on load.
+- **Motion (GSAP):** staggered entrances, numbers that count up, story cards that slide in with a light sweep, a progress bar that auto-advances (hold to pause, swipe or tap to move), a dock that pops in.
+- **Dock:** Home, Recap, Health and Cleanup. Cleanup opens the health screen and scrolls to the cleanup section once it has loaded.
+- **Tokens:** colours, radii and surfaces live in `app/globals.css` (`.glass`, `.glass-strong`, `.tile-lime`, `.icon-btn`, `.btn-dark`).
+- Respects reduced motion.
+
+---
+
 ## Tech stack
 
 | Layer | Choice | Why |
 |---|---|---|
 | Framework | Next.js 16 (App Router, Cache Components) + TypeScript | Server routes keep the CoinGecko key off the client |
-| Styling | Tailwind CSS 4 + Framer Motion | Fast to build; story cards need motion |
+| Styling | Tailwind CSS 4 | Design tokens and frosted glass utilities in `app/globals.css` |
+| Motion | GSAP (`@gsap/react`) | Page, card and number animations |
+| Icons | lucide-react | |
 | Wallet | `@solana/wallet-adapter-react` | Phantom, Solflare, Backpack |
 | Solana | `@solana/web3.js` 1.x + `@solana/spl-token` | Close, burn, Token-2022 |
 | Swaps | Jupiter Swap API | Dust sweep (should-have) |
@@ -242,7 +257,10 @@ wallet-recap/
 │       ├── accounts.ts             # Token accounts (SPL + Token-2022)
 │       ├── cleanup.ts              # Build, re-check, simulate, send
 │       └── jupiter.ts              # Dust sweep (stub)
-├── components/                     # Placeholder UI, restyled from the UI reference
+├── components/
+│   ├── AppShell.tsx                # App column + header + dock
+│   ├── ui/                         # Toggle, CountUp, BigWord, useReveal (GSAP stagger)
+│   ├── Header.tsx  Dock.tsx
 │   ├── Landing.tsx  RecapView.tsx  StoryCard.tsx
 │   ├── HealthView.tsx  HealthBuckets.tsx  CleanupPreview.tsx
 │   ├── WalletProvider.tsx
