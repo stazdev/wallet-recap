@@ -6,6 +6,7 @@ import { Attribution } from "./Attribution";
 import { CoinFan } from "./ui/CoinFan";
 import { CountUp } from "./ui/CountUp";
 import { Illustration, type IllustrationKind } from "./ui/Illustration";
+import { TokenLogo } from "./ui/TokenLogo";
 
 const ICONS: Record<string, typeof Coins> = {
   net: Coins,
@@ -137,9 +138,7 @@ function CardText({ card }: { card: RecapCard }) {
         {card.context && <p className="story-bit mt-4 text-[17px] leading-snug text-ink">{card.context}</p>}
         {card.token?.symbol && (
           <span className="story-bit mt-5 inline-flex items-center gap-2 rounded-full bg-white/70 py-1.5 pl-1.5 pr-4 text-sm font-medium">
-            <span className="grid size-7 place-items-center rounded-full bg-lime text-[11px] font-bold">
-              {card.token.symbol.slice(0, 2).toUpperCase()}
-            </span>
+            <TokenLogo src={card.token.logo} symbol={card.token.symbol} size={28} />
             {card.token.symbol}
           </span>
         )}

@@ -1,6 +1,6 @@
 import "server-only";
 import pLimit from "p-limit";
-import { getWalletPnl, getWalletTrades, num, type TradeAttributes } from "../coingecko";
+import { getTokenLogos, getWalletPnl, getWalletTrades, num, type TradeAttributes } from "../coingecko";
 import { splitWindows } from "../periods";
 import type { CoinActivity } from "../types";
 
@@ -170,6 +170,18 @@ export function coinActivity(trades: Trade[], pnl: PnlSummary, limit = 500): Coi
     by.set(t.token, row);
   }
   return [...by.values()].sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, limit);
+}
+
+/** Logos for the given tokens. Never fails the recap: on any error you just get no logos. */
+export async function fetchLogos(tokens: (string | undefined)[]): Promise<Map<string, string>> {
+  const list = tokens.filter((t): t is string => !!t);
+  if (!list.length) return new Map();
+  try {
+    return await getTokenLogos(list);
+  } catch (e) {
+    console.error("logo fetch failed", e);
+    return new Map();
+  }
 }
 
 export function totals(trades: Trade[]) {

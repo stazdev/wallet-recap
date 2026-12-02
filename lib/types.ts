@@ -41,6 +41,8 @@ export interface CoinActivity {
   buyUsd: number;
   sellUsd: number;
   volumeUsd: number;
+  /** Token logo from CoinGecko, when it has one */
+  logo?: string;
 }
 
 export type Bucket = "keep" | "sweep" | "dead" | "empty" | "cant_touch";

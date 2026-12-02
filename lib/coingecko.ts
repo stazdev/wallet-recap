@@ -232,6 +232,33 @@ export async function getTokensMulti(tokens: string[]) {
   return results.flatMap((r) => r.data);
 }
 
+/**
+ * Logo URL per token (missing when CoinGecko has none). Fetched 30 at a time via
+ * tokens/multi and cached for a day per batch, since logos rarely change.
+ */
+export async function getTokenLogos(tokens: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(tokens)].sort();
+  const chunks: string[][] = [];
+  for (let i = 0; i < unique.length; i += 30) chunks.push(unique.slice(i, i + 30));
+  const maps = await Promise.all(
+    chunks.map((c) =>
+      cached(key("logos", c.join(",")), TTL.tokenInfo, async () => {
+        const res = await cgGet<JsonApi<{ address?: string; image_url?: string | null }>>(
+          `/onchain/networks/${NETWORK}/tokens/multi/${c.join(",")}`,
+        );
+        const out: Record<string, string> = {};
+        for (const d of res.data) {
+          const url = d.attributes.image_url;
+          const addr = d.attributes.address ?? d.id.replace(/^solana_/, "");
+          if (url && !url.includes("missing")) out[addr] = url;
+        }
+        return out;
+      }),
+    ),
+  );
+  return new Map(maps.flatMap((m) => Object.entries(m)));
+}
+
 export async function getTokenPrices(tokens: string[]) {
   return cached(key("price", tokens.join(",")), TTL.prices, () =>
     cgGet<{ data: { attributes: { token_prices: Record<string, string> } } }>(

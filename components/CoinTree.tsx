@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { shortAddress } from "@/lib/address";
 import type { CoinActivity } from "@/lib/types";
 import { Attribution } from "./Attribution";
+import { TokenLogo } from "./ui/TokenLogo";
 
 /* Geometry of one coin group (px). Everything is drawn from these, no measuring. */
 const TRUNK_X = 28; // centre of the wallet hub; the trunk runs down from it
@@ -268,7 +269,8 @@ function CoinGroup({
       </svg>
 
       {/* coin row */}
-      <div className="tree-text absolute right-0 flex items-baseline gap-2 whitespace-nowrap" style={{ left: COIN_X + 12, top: 0, height: COIN_ROW, lineHeight: `${COIN_ROW}px` }}>
+      <div className="tree-text absolute right-0 flex items-center gap-2 whitespace-nowrap" style={{ left: COIN_X + 10, top: 0, height: COIN_ROW }}>
+        <TokenLogo src={coin.logo} symbol={coin.symbol} size={26} />
         <span className="min-w-0 truncate text-[16px] font-semibold">{coin.symbol}</span>
         <span className="shrink-0 text-ink-faint">–</span>
         <span className="shrink-0 text-[13px] text-ink-soft">{headline}</span>

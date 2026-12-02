@@ -22,24 +22,27 @@ export function Illustration({ kind, className = "" }: { kind: IllustrationKind;
 
   useGSAP(
     () => {
-      const q = gsap.utils.selector(ref);
+      const sel = gsap.utils.selector(ref);
+      // Not every drawing has every part; skip missing ones so GSAP doesn't warn.
+      const q = (s: string) => sel(s) as Element[];
+      const has = (s: string) => q(s).length > 0;
       const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
 
       // bars and stacks grow from the bottom
-      tl.fromTo(q(".grow"), { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 1, stagger: 0.06 }, 0);
+      if (has(".grow")) tl.fromTo(q(".grow"), { scaleY: 0, transformOrigin: "50% 100%" }, { scaleY: 1, duration: 1, stagger: 0.06 }, 0);
       // lines draw themselves
       q(".draw").forEach((el) => {
         const len = (el as unknown as SVGGeometryElement).getTotalLength?.() ?? 400;
         tl.fromTo(el, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 1.4, ease: "power2.inOut" }, 0.15);
       });
       // fills and dots fade / pop in
-      tl.fromTo(q(".fade"), { opacity: 0 }, { opacity: 1, duration: 0.8 }, 0.5);
-      tl.fromTo(q(".pop"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.7, ease: "back.out(2.2)", stagger: 0.08 }, 0.7);
+      if (has(".fade")) tl.fromTo(q(".fade"), { opacity: 0 }, { opacity: 1, duration: 0.8 }, 0.5);
+      if (has(".pop")) tl.fromTo(q(".pop"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.7, ease: "back.out(2.2)", stagger: 0.08 }, 0.7);
       // gentle idle motion
-      gsap.to(q(".bob"), { y: -6, duration: 1.8, ease: "sine.inOut", yoyo: true, repeat: -1, stagger: 0.25 });
-      gsap.to(q(".spin"), { rotate: 360, transformOrigin: "50% 50%", duration: 14, ease: "none", repeat: -1 });
+      if (has(".bob")) gsap.to(q(".bob"), { y: -6, duration: 1.8, ease: "sine.inOut", yoyo: true, repeat: -1, stagger: 0.25 });
+      if (has(".spin")) gsap.to(q(".spin"), { rotate: 360, transformOrigin: "50% 50%", duration: 14, ease: "none", repeat: -1 });
 
-      if (kind === "loading") {
+      if (kind === "loading" && has(".grow")) {
         // bars keep rising and settling while we wait
         gsap.to(q(".grow"), {
           scaleY: () => gsap.utils.random(0.35, 1),

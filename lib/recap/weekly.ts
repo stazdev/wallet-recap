@@ -2,7 +2,7 @@ import "server-only";
 import { pct, usd } from "../format";
 import { periodWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
-import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
+import { coinActivity, fetchLogos, fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
 
 /**
  * Weekly recap (3–5 cards). Day 2 work:
@@ -15,12 +15,12 @@ export async function buildWeekly(address: string): Promise<Recap> {
   return buildShortRecap(address, "week");
 }
 
-export const moveCard = (id: string, title: string, m: Move): RecapCard => ({
+export const moveCard = (id: string, title: string, m: Move, logo?: string): RecapCard => ({
   id,
   title,
   value: usd(m.gainUsd, { sign: true }),
   context: `${m.symbol}: sold for ${usd(m.sellUsd)}${m.pct ? ` (that's ${pct(m.pct)})` : ""}`,
-  token: { address: m.token, symbol: m.symbol },
+  token: { address: m.token, symbol: m.symbol, logo },
 });
 
 export async function buildShortRecap(address: string, period: "week" | "month"): Promise<Recap> {
@@ -39,6 +39,8 @@ export async function buildShortRecap(address: string, period: "week" | "month")
     },
   ];
   const coins = coinActivity(trades, pnl);
+  const logos = await fetchLogos([...coins.map((c) => c.address), moves.best?.token, moves.worst?.token]);
+  for (const c of coins) c.logo = logos.get(c.address);
   if (coins.length)
     cards.push({
       id: "coins",
@@ -46,8 +48,8 @@ export async function buildShortRecap(address: string, period: "week" | "month")
       value: `${t.tokensTouched} coin${t.tokensTouched === 1 ? "" : "s"}`,
       context: `${coins.length > 8 ? `Your top 8 of ${t.tokensTouched}` : "Every coin you touched"} this ${label}`,
     });
-  if (moves.best) cards.push(moveCard("best", "Best move", moves.best));
-  if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst));
+  if (moves.best) cards.push(moveCard("best", "Best move", moves.best, logos.get(moves.best.token)));
+  if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst, logos.get(moves.worst.token)));
   if (trades.length === 0)
     cards.push({ id: "quiet", title: `No trades this ${label}`, context: "TODO: show how your holdings moved instead" });
 

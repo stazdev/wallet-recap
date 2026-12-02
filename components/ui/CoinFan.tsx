@@ -5,6 +5,7 @@ import gsap from "gsap";
 import { Wallet } from "lucide-react";
 import { useRef } from "react";
 import type { CoinActivity } from "@/lib/types";
+import { TokenLogo } from "./TokenLogo";
 
 const ROW = 40; // px per coin row
 const HUB = 56; // hub diameter
@@ -82,8 +83,9 @@ export function CoinFan({ coins }: { coins: CoinActivity[] }) {
       {/* rows */}
       <ul className="absolute right-0 top-0" style={{ left: FAN_W + 4 }}>
         {coins.map((c) => (
-          <li key={c.address} className="fan-row flex items-baseline gap-1.5 whitespace-nowrap" style={{ height: ROW, lineHeight: `${ROW}px` }}>
-            <span className="max-w-[38%] shrink-0 truncate text-[15px] font-semibold">{c.symbol}</span>
+          <li key={c.address} className="fan-row flex items-center gap-1.5 whitespace-nowrap" style={{ height: ROW }}>
+            <TokenLogo src={c.logo} symbol={c.symbol} size={22} />
+            <span className="max-w-[34%] shrink-0 truncate text-[15px] font-semibold">{c.symbol}</span>
             <span className="shrink-0 text-ink-faint">–</span>
             <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft">{describe(c)}</span>
             <span className="shrink-0 text-[13px] font-medium tabular-nums">{compactUsd(c.volumeUsd)}</span>

@@ -2,7 +2,7 @@ import "server-only";
 import { usd } from "../format";
 import { periodWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
-import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
+import { coinActivity, fetchLogos, fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
 import { traderType } from "./traderType";
 import { moveCard } from "./weekly";
 
@@ -49,6 +49,8 @@ export async function buildYearly(address: string, onProgress?: (done: number, t
     },
   ];
   const coins = coinActivity(trades, pnl);
+  const logos = await fetchLogos([...coins.map((c) => c.address), moves.best?.token, moves.worst?.token]);
+  for (const c of coins) c.logo = logos.get(c.address);
   if (coins.length)
     cards.push({
       id: "coins",
@@ -56,8 +58,8 @@ export async function buildYearly(address: string, onProgress?: (done: number, t
       value: `${t.tokensTouched} coin${t.tokensTouched === 1 ? "" : "s"}`,
       context: `${coins.length > 8 ? `Your top 8 of ${t.tokensTouched}` : "Every coin you touched"} this year`,
     });
-  if (moves.best) cards.push(moveCard("best", "Best trade of the year", moves.best));
-  if (moves.worst) cards.push(moveCard("worst", "Worst trade of the year", moves.worst));
+  if (moves.best) cards.push(moveCard("best", "Best trade of the year", moves.best, logos.get(moves.best.token)));
+  if (moves.worst) cards.push(moveCard("worst", "Worst trade of the year", moves.worst, logos.get(moves.worst.token)));
   cards.push({ id: "type", title: "Your trader type", value: type.label, context: type.blurb });
 
   return {
