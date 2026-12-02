@@ -125,7 +125,7 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 |---|---|
 | Wallet connect | `@solana/wallet-adapter-react`: Phantom and Solflare adapters, plus Backpack and any other Wallet Standard wallet detected automatically |
 | Reading token accounts | `getParsedTokenAccountsByOwner` for both SPL Token and Token-2022, including frozen state and withheld transfer fees ([`lib/solana/accounts.ts`](lib/solana/accounts.ts)) |
-| Closing empty accounts | `closeAccount`; rent (~0.002 SOL each) goes back to the owner |
+| Closing empty accounts | `closeAccount`; the SOL locked in the account (its rent deposit) goes back to the owner. The app reads each account's actual balance: about 0.0015 SOL for accounts opened today, about 0.002 SOL for older ones |
 | Removing dead tokens | `burnChecked` for the full balance, then `closeAccount`, in the **same** transaction |
 | Transactions | Versioned (v0) transactions with a compute budget, about 10 accounts per transaction, simulated before signing, sent one by one ([`lib/solana/cleanup.ts`](lib/solana/cleanup.ts)) |
 | Dust sweep (should-have) | Jupiter Swap API to swap small balances to USDC or SOL before closing ([`lib/solana/jupiter.ts`](lib/solana/jupiter.ts)) |
@@ -410,6 +410,8 @@ Real responses in `fixtures/` can be used to build and test the UI offline.
 - closing an account that still has tokens is blocked by simulation
 - an account whose balance changed after the preview is dropped
 - empties are closed, the dead token is burned and closed, the kept token is untouched, and the rent comes back
+
+Last run (2026-12-02): all 15 checks passed; 3 accounts cleaned in one transaction, rent returned matched the preview minus the network fee.
 
 The public devnet faucet no longer works from scripts, so on the first run it prints the test wallet's address: get 1 free devnet SOL for it at https://faucet.solana.com (sign in with GitHub, choose Devnet), then run it again.
 
