@@ -1,36 +1,427 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wallet Recap
 
-## Getting Started
+> A weekly, monthly and yearly story of your Solana wallet: what you won, what you lost, what died, and a one-tap cleanup to start the next period fresh.
 
-First, run the development server:
+Built for the **Long Tail hackathon (Superteam Earn × CoinGecko API)**, **Analytics** track.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| | |
+|---|---|
+| **Live app** | _TODO: Vercel URL_ |
+| **Demo video** | _TODO: link (under 3 minutes)_ |
+| **Demo wallet** | _TODO: address judges can paste_ |
+| **Data** | [CoinGecko API](https://www.coingecko.com/en/api) |
+
+---
+
+## Contents
+
+1. [What it does](#what-it-does)
+2. [Screenshots](#screenshots)
+3. [Project status](#project-status)
+4. [How it works](#how-it-works)
+5. [How CoinGecko API is used](#how-coingecko-api-is-used)
+6. [How Solana is used](#how-solana-is-used)
+7. [How each number is calculated](#how-each-number-is-calculated)
+8. [Token health rules](#token-health-rules)
+9. [Cleanup and safety](#cleanup-and-safety)
+10. [Tech stack](#tech-stack)
+11. [Project structure](#project-structure)
+12. [Getting started](#getting-started)
+13. [Environment variables](#environment-variables)
+14. [API routes](#api-routes)
+15. [Caching and API budget](#caching-and-api-budget)
+16. [Things we learned about the API](#things-we-learned-about-the-api)
+17. [Testing](#testing)
+18. [Deploying](#deploying)
+19. [Roadmap](#roadmap)
+20. [Attribution](#attribution)
+
+---
+
+## What it does
+
+Most Solana users have no idea whether they won or lost this year, and many have SOL stuck in old token accounts for tokens that are now worthless. Wallet Recap answers both in plain English.
+
+1. **Paste a wallet address or connect a wallet** (Phantom, Solflare, Backpack).
+2. **Pick a period:** This week, This month, or 2026 Wrapped.
+3. **Swipe through a story** of 5–10 cards: your net result, best move, worst move, biggest miss, the token graveyard and your trader type.
+4. **See your wallet's health:** every token sorted into Keep, Sweep, Dead, Empty or Can't touch, plus how much SOL is locked in old accounts.
+5. **Clean up in one tap** (connected wallet only): close empty accounts, burn dead tokens and get the rent back. You see every action before signing.
+6. **Share a card** to X.
+
+It's built for a **casual user, not a pro trader**. The test for every screen: could someone new to crypto read it without help? So it says "made" and "lost", not "realized PnL", and every number comes with context ("+$120, that's +34%").
+
+---
+
+## Screenshots
+
+_TODO: add 2–4 screenshots or GIFs._
+
+| Wrapped card | Weekly card | Wallet health | Cleanup receipt |
+|---|---|---|---|
+| _soon_ | _soon_ | _soon_ | _soon_ |
+
+---
+
+## Project status
+
+| Area | Status |
+|---|---|
+| CoinGecko wallet endpoints on Solana (PnL, trades, balances) | ✅ Verified with real calls, fixtures saved |
+| CoinGecko client (cache, retries, concurrency limit) | ✅ Done, tested live |
+| Weekly recap API | ✅ Working live (net result, best/worst move) |
+| Monthly recap | 🟡 Same cards as weekly for now; comparison with last month to do |
+| 2026 Wrapped | 🟡 Year in numbers, net result, best/worst trade, trader type done; biggest miss, diamond hands, graveyard, locked SOL to do |
+| Wallet health classification | 🟡 Rules done; token market data parsing not yet verified with real responses |
+| Cleanup transactions (close, burn + close) | 🟡 Built; not yet tested on devnet or mainnet |
+| Dust sweep via Jupiter | ⬜ Stub (should-have) |
+| Share card image | ✅ Route works; design waits for the UI reference |
+| UI | 🟡 Plain placeholders; final design waits for the UI reference |
+
+---
+
+## How it works
+
+```
+Landing ──► Period picker ──► Loading ──► Story cards ──► Summary
+   │            Week / Month / Wrapped      (real steps)       │
+   │                                                           ▼
+   └──────────── connect wallet ─────────────────────► Wallet health
+                                                              │
+                                                              ▼
+                                         Cleanup preview ──► Sign ──► Receipt
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **Server side** (Next.js route handlers) talks to CoinGecko, so the API key never reaches the browser.
+- **Browser side** builds and signs cleanup transactions with the connected wallet, so the server never touches funds.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## How CoinGecko API is used
 
-## Learn More
+CoinGecko is the source for every price, trade, profit/loss figure and token health signal in the app.
 
-To learn more about Next.js, take a look at the following resources:
+| Endpoint | What it powers | Status |
+|---|---|---|
+| `GET /onchain/wallets/{address}/pnl?networks=solana` | All-time profit/loss per token, average buy price (cost basis), wallet totals | ✅ Verified |
+| `GET /onchain/networks/solana/wallets/{address}/trades` | Every trade in a period, fetched in 30-day windows | ✅ Verified |
+| `GET /onchain/wallets/{address}/balances?networks=solana` | Current holdings with price, value, 24h change and liquidity | ✅ Verified |
+| `GET /onchain/networks/solana/tokens/multi/{addresses}` | Price, liquidity and volume for many tokens at once (token health) | Planned check |
+| `GET /onchain/networks/solana/tokens/{address}/info` | GT Score, mint and freeze authority, holder count | Planned |
+| `GET /onchain/simple/networks/solana/token_price/{addresses}` | Current prices for "biggest miss" | Planned |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | Price history for charts and "biggest miss" | Planned |
+| `GET /simple/price?ids=solana` | SOL price and fiat display | Planned |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Base URL: `https://pro-api.coingecko.com/api/v3`, header `x-cg-pro-api-key`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-only.
 
-## Deploy on Vercel
+---
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## How Solana is used
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| What | How |
+|---|---|
+| Wallet connect | `@solana/wallet-adapter-react`: Phantom and Solflare adapters, plus Backpack and any other Wallet Standard wallet detected automatically |
+| Reading token accounts | `getParsedTokenAccountsByOwner` for both SPL Token and Token-2022, including frozen state and withheld transfer fees ([`lib/solana/accounts.ts`](lib/solana/accounts.ts)) |
+| Closing empty accounts | `closeAccount`; rent (~0.002 SOL each) goes back to the owner |
+| Removing dead tokens | `burnChecked` for the full balance, then `closeAccount`, in the **same** transaction |
+| Transactions | Versioned (v0) transactions with a compute budget, about 10 accounts per transaction, simulated before signing, sent one by one ([`lib/solana/cleanup.ts`](lib/solana/cleanup.ts)) |
+| Dust sweep (should-have) | Jupiter Swap API to swap small balances to USDC or SOL before closing ([`lib/solana/jupiter.ts`](lib/solana/jupiter.ts)) |
+
+---
+
+## How each number is calculated
+
+| Number | Calculation | Code |
+|---|---|---|
+| **Period net result** | Money in from sells minus money out on buys during the period (from trades). Holdings value change will be added. Shown with `~` because it's an estimate. | `totals()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
+| **Best / worst move** | For each token sold in the period: sell value − (average buy price × amount sold). Average buy price comes from the PnL endpoint. | `movesInPeriod()` |
+| **Year net result** | Realized + unrealized profit/loss totals from the PnL endpoint | [`lib/recap/yearly.ts`](lib/recap/yearly.ts) |
+| **Year in numbers** | Trade count, distinct tokens, total buy + sell volume for 2026 | `totals()` |
+| **Trader type** | First matching rule below, otherwise "The Explorer" | [`lib/recap/traderType.ts`](lib/recap/traderType.ts) |
+| **Biggest miss** _(to do)_ | For tokens you sold: (current price − average sell price) × amount sold; largest wins | — |
+| **Locked SOL** | Sum of lamports held in Empty, Dead and Sweep token accounts | `summarize()` in [`lib/classify.ts`](lib/classify.ts) |
+
+**Tokens with no known cost** (airdrops, transfers in, tokens you created) are left out of best and worst move. Otherwise a free token would always look like your best trade.
+
+### Trader types
+
+| Label | Rule |
+|---|---|
+| The Collector | Touched 50+ tokens and sells fewer than a quarter as often as buys |
+| Paper Hands | Median hold under 24 hours and has a "biggest miss" |
+| Diamond Hands | More than half of current value is in tokens held 6+ months |
+| The Sniper | More than 30% of buys within hours of a token's launch |
+| The Steady One | Under 30 trades, mostly SOL, stablecoins and blue chips |
+| The Explorer | Fallback |
+
+---
+
+## Token health rules
+
+Every token account in the wallet is sorted into one bucket. Thresholds are starting points and will be tuned with real data ([`lib/classify.ts`](lib/classify.ts)).
+
+| Bucket | Rule | Action |
+|---|---|---|
+| ⚠️ **Can't touch** | Frozen account, or Token-2022 with withheld fees | Shown, never touched |
+| ♻️ **Empty** | Balance is 0 | Close account, get rent back |
+| 💰 **Keep** | On the protected list, or worth $1 or more | Nothing |
+| 🪦 **Dead** | No price, **or** liquidity under $1,000, **or** no trades in 30+ days | Burn, then close |
+| 🧹 **Sweep** | Worth under $1, liquidity $5,000+, traded in the last 7 days | Swap, then close (should-have) |
+
+**Protected list** (never burned, never pre-selected): SOL/wSOL, USDC, USDT, JitoSOL, mSOL, bSOL. Large-cap tokens and tokenized stocks will be added.
+
+Each token gets a **plain-English reason**, for example:
+- "No one has traded this in 41 days."
+- "Less than $300 of liquidity, so you can't really sell it."
+- "The issuer froze this account, so we're leaving it alone."
+
+---
+
+## Cleanup and safety
+
+These rules are not optional:
+
+1. **The preview lists every action.** Nothing in Keep is ever selected.
+2. **Burning needs an explicit "I understand this can't be undone" checkbox.**
+3. **Balances are re-fetched right before building transactions.** Any account that changed since the preview is dropped and the reason is shown.
+4. **An account with tokens in it is never closed** unless those tokens are burned in the same transaction.
+5. **Every transaction is simulated before you're asked to sign.** Failures are shown in plain words ("Not enough SOL to pay the network fee").
+6. **Transactions are sent one at a time** with progress ("3 of 5 done"), and one failure doesn't stop the rest.
+7. **Tested on devnet first, then on a mainnet wallet holding only junk.**
+
+---
+
+## Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Framework | Next.js 16 (App Router, Cache Components) + TypeScript | Server routes keep the CoinGecko key off the client |
+| Styling | Tailwind CSS 4 + Framer Motion | Fast to build; story cards need motion |
+| Wallet | `@solana/wallet-adapter-react` | Phantom, Solflare, Backpack |
+| Solana | `@solana/web3.js` 1.x + `@solana/spl-token` | Close, burn, Token-2022 |
+| Swaps | Jupiter Swap API | Dust sweep (should-have) |
+| Cache | Upstash Redis, in-memory fallback | Protects the API budget |
+| Share images | `next/og` (`ImageResponse`) | Server-rendered PNG cards |
+| Concurrency | `p-limit` | At most 5 CoinGecko calls in flight |
+| Hosting | Vercel | Free live URL |
+
+---
+
+## Project structure
+
+```
+wallet-recap/
+├── app/
+│   ├── page.tsx                    # Landing: address input, wallet connect, period picker
+│   ├── layout.tsx                  # Root layout + wallet provider
+│   ├── recap/[address]/page.tsx    # Story recap
+│   ├── health/[address]/page.tsx   # Wallet health + cleanup preview
+│   └── api/
+│       ├── recap/route.ts          # GET recap JSON (server only)
+│       ├── health/route.ts         # GET token classification
+│       └── og/route.tsx            # GET share card PNG
+├── lib/
+│   ├── coingecko.ts                # Typed CoinGecko client: cache, retries, concurrency
+│   ├── cache.ts                    # Upstash Redis or in-memory cache + TTLs
+│   ├── env.ts                      # Server env access
+│   ├── types.ts                    # Recap, card, health types
+│   ├── periods.ts                  # Week/month/year windows, 30-day splitting
+│   ├── format.ts                   # $, %, SOL formatting (copy rules)
+│   ├── address.ts                  # Solana address validation
+│   ├── classify.ts                 # Keep / Sweep / Dead / Empty / Can't touch
+│   ├── health.ts                   # Builds wallet health from RPC + CoinGecko
+│   ├── recap/
+│   │   ├── shared.ts               # Trade fetch + normalise, PnL, moves, totals
+│   │   ├── weekly.ts
+│   │   ├── monthly.ts
+│   │   ├── yearly.ts               # 2026 Wrapped
+│   │   └── traderType.ts
+│   └── solana/
+│       ├── accounts.ts             # Token accounts (SPL + Token-2022)
+│       ├── cleanup.ts              # Build, re-check, simulate, send
+│       └── jupiter.ts              # Dust sweep (stub)
+├── components/                     # Placeholder UI, restyled from the UI reference
+│   ├── Landing.tsx  RecapView.tsx  StoryCard.tsx
+│   ├── HealthView.tsx  HealthBuckets.tsx  CleanupPreview.tsx
+│   ├── WalletProvider.tsx
+│   └── Attribution.tsx             # "Data by CoinGecko API"
+├── fixtures/                       # Real API responses saved on Day 1
+├── scripts/verify-endpoints.sh     # Checks endpoints and saves fixtures
+├── docs/build-plan.md              # Full build plan
+└── .env.example
+```
+
+---
+
+## Getting started
+
+**Requirements:** Node.js 20+ and npm, a CoinGecko API key with access to the on-chain wallet endpoints, and a Solana RPC URL (free Helius or QuickNode tier recommended).
+
+```bash
+git clone <this repo>
+cd wallet-recap
+npm install
+cp .env.example .env.local   # then fill in the values
+npm run dev                  # http://localhost:3000
+```
+
+**Check the CoinGecko endpoints and save fixtures** (reads the key from `.env.local`):
+
+```bash
+scripts/verify-endpoints.sh <WALLET_1> <WALLET_2>
+```
+
+Each endpoint should report `HTTP 200`. Responses are saved in `fixtures/`.
+
+**Other scripts:**
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm start` | Run the production build |
+| `npm run lint` | ESLint |
+
+---
+
+## Environment variables
+
+| Variable | Required | Where it's used | Notes |
+|---|---|---|---|
+| `COINGECKO_API_KEY` | Yes | Server | Never prefix with `NEXT_PUBLIC_` |
+| `SOLANA_RPC_URL` | Recommended | Server | Reads token accounts for health. Falls back to public mainnet RPC, which is heavily rate-limited |
+| `NEXT_PUBLIC_SOLANA_RPC_URL` | Recommended | Browser | Sends cleanup transactions. Use a key restricted to your domain |
+| `UPSTASH_REDIS_REST_URL` | Optional | Server | Without Upstash, an in-memory cache is used (fine locally, lost on restart) |
+| `UPSTASH_REDIS_REST_TOKEN` | Optional | Server | |
+| `NEXT_PUBLIC_DEMO_WALLET` | Optional | Browser | Shows a "Try a demo wallet" button |
+
+`.env` and `.env.local` are git-ignored. Only `.env.example` is committed.
+
+---
+
+## API routes
+
+### `GET /api/recap?address={wallet}&period={week|month|year}`
+
+Returns the story cards and totals for a period.
+
+```json
+{
+  "address": "…",
+  "period": "week",
+  "from": "2026-11-25T09:30:00.000Z",
+  "to": "2026-12-02T09:30:00.000Z",
+  "currency": "usd",
+  "cards": [
+    { "id": "net", "title": "Your week in one number", "value": "~+$120.00", "context": "14 trades across 6 tokens" },
+    { "id": "worst", "title": "Worst move", "value": "-$54.10", "context": "BONK: sold for $21.60 (that's -71%)",
+      "token": { "address": "…", "symbol": "BONK" } }
+  ],
+  "totals": { "netUsd": 120, "trades": 14, "tokensTouched": 6, "volumeUsd": 900 },
+  "truncated": false,
+  "generatedAt": "2026-12-02T09:30:00.000Z"
+}
+```
+
+`truncated: true` means the wallet trades so much that not every trade was fetched, so the numbers are partial.
+
+Errors: `400` for an invalid address or period, `502`/`503` when CoinGecko is unavailable. The `error` message is written for users.
+
+### `GET /api/health?address={wallet}`
+
+Returns every token account with its bucket and reason, counts and dollar value per bucket, and `recoverableLamports`.
+
+### `GET /api/og?title=&value=&context=&period=`
+
+Returns a 1200×630 PNG share card.
+
+---
+
+## Caching and API budget
+
+Hackathon access allows **500,000 calls and 500 requests per minute until Dec 31**.
+
+| Data | Cache time |
+|---|---|
+| Token info (GT Score, authorities) | 24 hours |
+| Wallet PnL | 10 minutes |
+| Trades for a past, closed window | Forever (it can't change) |
+| Trades for the current window | 5 minutes |
+| Balances | 60 seconds |
+| Prices | 60 seconds |
+
+**Client rules:** at most 5 CoinGecko calls in flight; retry 429 and 5xx errors with exponential backoff (honouring `Retry-After`).
+
+**Rough cost per recap:** a normal wallet's weekly recap takes about 3–10 calls; Wrapped about 30–60. Repeat views are nearly free thanks to the cache.
+
+---
+
+## Things we learned about the API
+
+Found while verifying the endpoints with real Solana wallets on Day 1:
+
+- **The wallet endpoints support Solana.** PnL, trades and balances all return real data with `networks=solana`.
+- **PnL and balances return one object, not a list.** Per-token rows are in `data.attributes.token_stats` and `data.attributes.balances`, with wallet totals next to them. PnL pages through `page` and `per_page` (up to 300).
+- **Trades come 100 per page**, ordered newest first, with `meta.next_cursor` for the next page. `from` and `to` take Unix seconds (or ISO dates), and the window can't exceed 30 days.
+- **Balances already include price, 24h change and liquidity** (`total_reserve_in_usd`), which can save calls when sorting tokens.
+- **The CDN caches error responses.** A temporary 500 was cached for about 60 seconds per exact URL, so plain retries kept getting the same error. The client changes the query parameter order on each retry so retries reach the origin.
+- **Bot and token-creator wallets distort the numbers.** One test wallet sold 292 tokens it never bought (tokens it created), which looks like a huge profit. Those tokens are now excluded from best and worst move. Such wallets also make 100+ trades a day, which makes a yearly recap expensive, so they aren't good demo wallets.
+
+---
+
+## Testing
+
+| What | How |
+|---|---|
+| Test wallets | (a) your own, (b) a very active memecoin wallet, (c) a quiet wallet, (d) a brand-new empty wallet, (e) a wallet with Token-2022 tokens |
+| Numbers | Spot-check 3 trades per wallet against Solscan |
+| Cleanup | Devnet first, then a mainnet wallet holding only junk; recovered SOL must match the preview |
+| Phone | Run the whole flow on a real phone; most shared links are opened there |
+| Failure cases | API timeout, invalid address, wallet rejects the signature, one transaction in a batch fails |
+
+Real responses in `fixtures/` can be used to build and test the UI offline.
+
+---
+
+## Deploying
+
+1. Push to GitHub and import the repo in Vercel.
+2. Add the environment variables above in the Vercel project settings.
+3. Deploy, then set `NEXT_PUBLIC_DEMO_WALLET` and pre-load the demo wallet's recaps once so judges get cached results.
+
+Before submitting, check that no key is in the git history:
+
+```bash
+git log -p | grep -i "CG-"
+```
+
+It should print nothing.
+
+---
+
+## Roadmap
+
+| Day | Date | Goal |
+|---|---|---|
+| 1 | Wed Dec 2 | ✅ Verify endpoints, save fixtures, scaffold, CoinGecko client |
+| 2 | Thu Dec 3 | Weekly + monthly recap complete (holdings change, quiet week, last-month comparison) |
+| 3 | Fri Dec 4 | Wrapped complete: biggest miss, diamond hands, graveyard, real trader-type stats |
+| 4 | Sat Dec 5 | Story card UI, period picker, loading screen (from the UI reference) |
+| 5 | Sun Dec 6 | Wallet health on real wallets |
+| 6 | Mon Dec 7 | Cleanup: sign and send; preview and receipt screens |
+| 7 | Tue Dec 8 | Share cards, demo wallet, edge cases |
+| — | Dec 14 | Polish, screenshots, demo video, X post |
+
+**If time runs short, cut in this order:** dust swap, monthly comparison, trader types. The cleanup safety rules and the CoinGecko attribution are never cut.
+
+**Out of scope:** other chains, accounts and logins beyond wallet connect, tax reports, NFTs.
+
+The full plan is in [`docs/build-plan.md`](docs/build-plan.md).
+
+---
+
+## Attribution
+
+**Data by [CoinGecko API](https://www.coingecko.com/en/api).** Attribution is shown on every screen that displays data.
