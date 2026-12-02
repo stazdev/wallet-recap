@@ -75,7 +75,7 @@ _TODO: add 2–4 screenshots or GIFs._
 | 2026 Wrapped | ✅ Year in numbers, net result, coins, best/worst trade, biggest miss, diamond hands, graveyard, locked SOL with cleanup button, trader type |
 | Wallet health classification | ✅ Rules working on real wallets |
 | Cleanup transactions (close, burn + close) | ✅ Sign-and-send flow in the app; cleanup code tested end to end on devnet (`npm run test:cleanup`); not yet tried on a mainnet junk wallet |
-| Dust sweep via Jupiter | ⬜ Stub (should-have) |
+| Dust sweep via Jupiter | ✅ "Sell and close" for small sellable coins: quote, simulate, sign, sell, then close. Sale path simulated on mainnet; not yet run with a real signature |
 | Share card | ✅ Flat-theme image, share page with X/Telegram link previews, share sheet (Post on X, copy link, save image) |
 | UI | ✅ Flat frosted theme with GSAP motion on landing, story, summary and health |
 
@@ -127,7 +127,7 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 | Closing empty accounts | `closeAccount`; the SOL locked in the account (its rent deposit) goes back to the owner. The app reads each account's actual balance: about 0.0015 SOL for accounts opened today, about 0.002 SOL for older ones |
 | Removing dead tokens | `burnChecked` for the full balance, then `closeAccount`, in the **same** transaction |
 | Transactions | Versioned (v0) transactions with a compute budget, about 10 accounts per transaction, simulated before signing, sent one by one ([`lib/solana/cleanup.ts`](lib/solana/cleanup.ts)) |
-| Dust sweep (should-have) | Jupiter Swap API to swap small balances to USDC or SOL before closing ([`lib/solana/jupiter.ts`](lib/solana/jupiter.ts)) |
+| Dust sweep | Jupiter Swap API (`/quote` → `/swap`, 3% max slippage) sells small coins for SOL, one swap per transaction, each simulated before the wallet signs. A second prompt then closes the emptied accounts ([`lib/solana/jupiter.ts`](lib/solana/jupiter.ts)) |
 
 ---
 
@@ -179,7 +179,7 @@ Every token account in the wallet is sorted into one bucket. Thresholds are star
 | ♻️ **Empty** | Balance is 0 | Close account, get rent back |
 | 💰 **Keep** | On the protected list, or worth $1 or more | Nothing |
 | 🪦 **Dead** | No price, **or** liquidity under $1,000, **or** no trades in 30+ days | Burn, then close |
-| 🧹 **Sweep** | Worth under $1, liquidity $5,000+, traded in the last 7 days | Swap, then close (should-have) |
+| 🧹 **Sweep** | Worth under $1, liquidity $5,000+, traded in the last 7 days | Opt-in "Sell and close": sold for SOL through Jupiter, then the empty account is closed |
 
 **Protected list** (never burned, never pre-selected): SOL/wSOL, USDC, USDT, JitoSOL, mSOL, bSOL. Large-cap tokens and tokenized stocks will be added.
 
@@ -227,7 +227,7 @@ Flat and soft: a warm-gray background, frosted tiles with large rounded corners,
 | Icons | lucide-react | |
 | Wallet | `@solana/wallet-adapter-react` | Phantom, Solflare, Backpack |
 | Solana | `@solana/web3.js` 1.x + `@solana/spl-token` | Close, burn, Token-2022 |
-| Swaps | Jupiter Swap API | Dust sweep (should-have) |
+| Swaps | Jupiter Swap API | Dust sweep: sell small coins before closing |
 | Cache | Upstash Redis, in-memory fallback | Protects the API budget |
 | Share images | `next/og` (`ImageResponse`) | Server-rendered PNG cards |
 | Concurrency | `p-limit` | At most 5 CoinGecko calls in flight |
