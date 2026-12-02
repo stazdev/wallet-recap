@@ -70,10 +70,10 @@ _TODO: add 2–4 screenshots or GIFs._
 |---|---|
 | CoinGecko wallet endpoints on Solana (PnL, trades, balances) | ✅ Verified with real calls, fixtures saved |
 | CoinGecko client (cache, retries, concurrency limit) | ✅ Done, tested live |
-| Weekly recap API | ✅ Working live (net result, best/worst move) |
-| Monthly recap | 🟡 Same cards as weekly for now; comparison with last month to do |
-| 2026 Wrapped | 🟡 Year in numbers, net result, best/worst trade, trader type done; biggest miss, diamond hands, graveyard, locked SOL to do |
-| Wallet health classification | 🟡 Rules done; token market data parsing not yet verified with real responses |
+| Weekly recap | ✅ Net result (sells + holdings), what changed, coins you traded, best/worst move, already-dead coins with cleanup button, quiet-week card |
+| Monthly recap | 🟡 Same cards as weekly over 30 days; activity vs last month and most traded coin to do |
+| 2026 Wrapped | ✅ Year in numbers, net result, coins, best/worst trade, biggest miss, diamond hands, graveyard, locked SOL with cleanup button, trader type |
+| Wallet health classification | ✅ Rules working on real wallets |
 | Cleanup transactions (close, burn + close) | ✅ Sign-and-send flow in the app; cleanup code tested end to end on devnet (`npm run test:cleanup`); not yet tried on a mainnet junk wallet |
 | Dust sweep via Jupiter | ⬜ Stub (should-have) |
 | Share card image | ✅ Route works; visual design still to match the app theme |
@@ -107,10 +107,9 @@ CoinGecko is the source for every price, trade, profit/loss figure and token hea
 | `GET /onchain/wallets/{address}/pnl?networks=solana` | All-time profit/loss per token, average buy price (cost basis), wallet totals | ✅ Verified |
 | `GET /onchain/networks/solana/wallets/{address}/trades` | Every trade in a period, fetched in 30-day windows | ✅ Verified |
 | `GET /onchain/wallets/{address}/balances?networks=solana` | Current holdings with price, value, 24h change and liquidity | ✅ Verified |
-| `GET /onchain/networks/solana/tokens/multi/{addresses}` | Price, liquidity and volume for many tokens at once (token health) | Planned check |
+| `GET /onchain/networks/solana/tokens/multi/{addresses}?include=top_pools` | Logo, price, liquidity and main pool for 30 coins per call: logos, biggest miss, graveyard, dead coins, token health | ✅ Verified |
+| `GET /onchain/networks/solana/pools/{pool}/ohlcv/day` | Daily prices for "what changed" and the holdings part of the net result | ✅ Verified |
 | `GET /onchain/networks/solana/tokens/{address}/info` | GT Score, mint and freeze authority, holder count | Planned |
-| `GET /onchain/simple/networks/solana/token_price/{addresses}` | Current prices for "biggest miss" | Planned |
-| `GET /onchain/networks/solana/pools/{pool}/ohlcv/{timeframe}` | Price history for charts and "biggest miss" | Planned |
 | `GET /simple/price?ids=solana` | SOL price and fiat display | Planned |
 
 Base URL: `https://pro-api.coingecko.com/api/v3`, header `x-cg-pro-api-key`.
@@ -136,13 +135,16 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 
 | Number | Calculation | Code |
 |---|---|---|
-| **Period net result** | Money in from sells minus money out on buys during the period (from trades). Holdings value change will be added. Shown with `~` because it's an estimate. | `totals()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
-| **Best / worst move** | For each token sold in the period: sell value − (average buy price × amount sold). Average buy price comes from the PnL endpoint. | `movesInPeriod()` |
+| **Week / month net result** | What you made or lost on sells (vs what you paid) **plus** how the coins you still hold moved in price over the period. Plain "sold minus bought" would count every buy as a loss. Shown with `~` because it's an estimate. | [`lib/recap/weekly.ts`](lib/recap/weekly.ts) |
+| **What changed** | Your biggest holdings' price change over the period, from daily candles of each coin's main pool | `holdingMoves()` in [`lib/recap/insights.ts`](lib/recap/insights.ts) |
+| **Already dead / graveyard** | Coins you traded in the period that now have no price or under $1,000 of liquidity. Well-known coins never count. | `deadCoins()` |
+| **Best / worst move** | For each token sold in the period: sell value − (average buy price × amount sold), counting only the share of sold tokens you actually bought. Average buy price comes from the PnL endpoint. | `movesInPeriod()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
 | **Year net result** | Realized + unrealized profit/loss totals from the PnL endpoint | [`lib/recap/yearly.ts`](lib/recap/yearly.ts) |
 | **Coins you traded** | Per coin in the period: number of buys and sells, and USD volume; top 8 by volume | `coinActivity()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
 | **Year in numbers** | Trade count, distinct tokens, total buy + sell volume for 2026 | `totals()` |
 | **Trader type** | First matching rule below, otherwise "The Explorer" | [`lib/recap/traderType.ts`](lib/recap/traderType.ts) |
-| **Biggest miss** _(to do)_ | For tokens you sold: (current price − average sell price) × amount sold; largest wins | — |
+| **Biggest miss** | For coins you sold this year: (current price − average sell price) × amount sold; largest wins. Needs 1.25× or more and $10k+ liquidity so a thin, spiky price can't fake it. | `biggestMiss()` |
+| **Diamond hands** | A coin you still hold, bought 90+ days ago (or before 2026), that's up at least 10% and $5 | `diamondHands()` |
 | **Locked SOL** | Sum of lamports held in Empty, Dead and Sweep token accounts | `summarize()` in [`lib/classify.ts`](lib/classify.ts) |
 
 **Tokens with no known cost** (airdrops, transfers in, tokens you created) are left out of best and worst move. Otherwise a free token would always look like your best trade.
@@ -153,10 +155,15 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 |---|---|
 | The Collector | Touched 50+ tokens and sells fewer than a quarter as often as buys |
 | Paper Hands | Median hold under 24 hours and has a "biggest miss" |
-| Diamond Hands | More than half of current value is in tokens held 6+ months |
-| The Sniper | More than 30% of buys within hours of a token's launch |
+| Diamond Hands | More than half of current value (at least $100) is in tokens held 6+ months |
+| The Sniper | More than 30% of buys within hours of a token's launch (needs pool launch times, not fetched yet) |
 | The Steady One | Under 30 trades, mostly SOL, stablecoins and blue chips |
+| The Degen | 50+ coins, under 10% of volume in well-known coins |
+| The Day Trader | Typical hold under a day, 50+ trades |
+| The Swing Trader | Typical hold between a day and 60 days, 30+ trades |
 | The Explorer | Fallback |
+
+"Typical hold" pairs each sell with the oldest earlier buy of the same coin and takes the median.
 
 ---
 
