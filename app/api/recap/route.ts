@@ -6,6 +6,9 @@ import { buildMonthly } from "@/lib/recap/monthly";
 import { buildWeekly } from "@/lib/recap/weekly";
 import { buildYearly } from "@/lib/recap/yearly";
 
+/** Busy wallets can take 30–40s on a cold cache (many trade pages); give them room. */
+export const maxDuration = 120;
+
 /** GET /api/recap?address=…&period=week|month|year */
 export async function GET(req: NextRequest) {
   const address = req.nextUrl.searchParams.get("address") ?? "";

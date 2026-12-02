@@ -2,6 +2,9 @@ import type { NextRequest } from "next/server";
 import { isSolanaAddress } from "@/lib/address";
 import { buildHealth } from "@/lib/health";
 
+/** Wallets with hundreds of token accounts need several price batches. */
+export const maxDuration = 60;
+
 /** GET /api/health?address=… → Keep / Sweep / Dead / Empty buckets */
 export async function GET(req: NextRequest) {
   const address = req.nextUrl.searchParams.get("address") ?? "";
