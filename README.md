@@ -8,7 +8,7 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko API)**, **Analy
 |---|---|
 | **Live app** | _TODO: Vercel URL_ |
 | **Demo video** | _TODO: link (under 3 minutes)_ |
-| **Demo wallet** | _TODO: address judges can paste_ |
+| **Demo wallet** | `DLw4jXF2bdjJ7y3da8W64NhddYSx2SZmB4xtEwwQzBtQ` |
 | **Data** | [CoinGecko API](https://www.coingecko.com/en/api) |
 
 ---
@@ -403,13 +403,25 @@ Found while verifying the endpoints with real Solana wallets on Day 1:
 
 Real responses in `fixtures/` can be used to build and test the UI offline.
 
+### Testing cleanup without a real wallet
+
+`npm run test:cleanup` runs the app's real cleanup code on **Solana devnet** (free test network) with a throwaway wallet it creates in `.devnet/` (git-ignored). It sets up an empty SPL account, an empty Token-2022 account, a "dead" token and a token to keep, then checks:
+
+- closing an account that still has tokens is blocked by simulation
+- an account whose balance changed after the preview is dropped
+- empties are closed, the dead token is burned and closed, the kept token is untouched, and the rent comes back
+
+The public devnet faucet no longer works from scripts, so on the first run it prints the test wallet's address: get 1 free devnet SOL for it at https://faucet.solana.com (sign in with GitHub, choose Devnet), then run it again.
+
 ---
 
 ## Deploying
 
 1. Push to GitHub and import the repo in Vercel.
 2. Add the environment variables above in the Vercel project settings.
-3. Deploy, then set `NEXT_PUBLIC_DEMO_WALLET` and pre-load the demo wallet's recaps once so judges get cached results.
+3. Deploy with `NEXT_PUBLIC_DEMO_WALLET=DLw4jXF2bdjJ7y3da8W64NhddYSx2SZmB4xtEwwQzBtQ` and open its week and Wrapped recaps once so judges get cached results.
+
+**Why this demo wallet:** a real trader with 21 coins this year (all with logos, no same-name copycats), real buys and sells, both wins and losses (+$48k for the year, best trade +53%), and its Wrapped loads in about 4 seconds.
 
 Before submitting, check that no key is in the git history:
 
