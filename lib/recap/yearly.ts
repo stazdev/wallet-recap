@@ -6,7 +6,7 @@ import type { Recap, RecapCard } from "../types";
 import { biggestMiss, deadCoins, diamondHands, fetchHoldings, fetchSnapshots, traderStats } from "./insights";
 import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
 import { traderType } from "./traderType";
-import { listNames, moveCard } from "./weekly";
+import { isBrandNew, listNames, moveCard, newWalletCard } from "./weekly";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -48,6 +48,22 @@ export async function buildYearly(address: string, onProgress?: (done: number, t
   const diamond = diamondHands(holdings, pnl, trades);
   const graveyard = deadCoins(coins, snaps);
   const type = traderType(traderStats(trades, holdings, !!miss));
+
+  // A wallet with no history gets one friendly card, not "0 trades · $0 · The Explorer".
+  if (isBrandNew(t.trades, holdings.length, pnl.totalTokens)) {
+    return {
+      address,
+      period: "year",
+      from: from.toISOString(),
+      to: to.toISOString(),
+      currency: "usd",
+      cards: [newWalletCard()],
+      totals: { netUsd: 0, trades: 0, tokensTouched: 0, volumeUsd: 0 },
+      coins: [],
+      truncated,
+      generatedAt: new Date().toISOString(),
+    };
+  }
 
   const cards: RecapCard[] = [
     {
@@ -113,7 +129,8 @@ export async function buildYearly(address: string, onProgress?: (done: number, t
       cta: { label: "Get it back", href: `/health/${address}#cleanup` },
     });
 
-  cards.push({ id: "type", title: "Your trader type", value: type.label, context: type.blurb });
+  // A trader type needs trades this year to mean anything.
+  if (t.trades > 0) cards.push({ id: "type", title: "Your trader type", value: type.label, context: type.blurb });
 
   return {
     address,

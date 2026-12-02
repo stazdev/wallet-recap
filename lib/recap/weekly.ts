@@ -23,6 +23,17 @@ export const moveCard = (id: string, title: string, m: Move, logo?: string): Rec
   token: { address: m.token, symbol: m.symbol, logo },
 });
 
+/** No trades in the period, nothing held, and nothing ever traded: a fresh wallet. */
+export const isBrandNew = (trades: number, holdings: number, everTraded: number) => trades === 0 && holdings === 0 && everTraded === 0;
+
+/** One friendly card instead of zeros and a trader type for a wallet with no history. */
+export const newWalletCard = (): RecapCard => ({
+  id: "quiet",
+  title: "Nothing here yet",
+  value: "A fresh wallet",
+  context: "This wallet hasn't traded or held any coins yet. Make your first trade and come back for your recap.",
+});
+
 /** "A, B and 3 more" */
 export function listNames(names: string[], max = 2) {
   if (names.length <= max) return names.join(" and ");
@@ -61,7 +72,9 @@ export async function buildShortRecap(address: string, period: "week" | "month")
   const cards: RecapCard[] = [];
   const quiet = trades.length === 0;
 
-  if (quiet) {
+  if (quiet && isBrandNew(trades.length, holdings.length, pnl.totalTokens)) {
+    cards.push(newWalletCard());
+  } else if (quiet) {
     const top = movers[0];
     cards.push({
       id: "quiet",
