@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:cleanup": "tsx scripts/devnet-cleanup-test.ts"
+    "test:cleanup": "tsx scripts/devnet-cleanup-test.ts",
+    "devnet:junk": "tsx scripts/devnet-junk.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
