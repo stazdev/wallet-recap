@@ -1,0 +1,105 @@
+import {
+  ComputeBudgetProgram,
+  Connection,
+  PublicKey,
+  TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
+} from "@solana/web3.js";
+import { createBurnCheckedInstruction, createCloseAccountInstruction } from "@solana/spl-token";
+import type { ClassifiedAccount } from "../types";
+import { getTokenAccounts } from "./accounts";
+
+/** Starting batch size; test the real limit (transaction size is the constraint). */
+export const ACCOUNTS_PER_TX = 10;
+
+export type CleanupAction = { kind: "close"; account: ClassifiedAccount } | { kind: "burn_close"; account: ClassifiedAccount };
+
+/** Instructions for one account. Never closes a non-empty account without burning it in the same tx. */
+function instructionsFor(action: CleanupAction, owner: PublicKey): TransactionInstruction[] {
+  const a = action.account;
+  const account = new PublicKey(a.account);
+  const mint = new PublicKey(a.mint);
+  const programId = new PublicKey(a.programId);
+  const ixs: TransactionInstruction[] = [];
+  if (action.kind === "burn_close" && a.amountRaw !== "0") {
+    ixs.push(createBurnCheckedInstruction(account, mint, owner, BigInt(a.amountRaw), a.decimals, [], programId));
+  }
+  ixs.push(createCloseAccountInstruction(account, owner, owner, [], programId));
+  return ixs;
+}
+
+/**
+ * Safety rule 3: re-fetch balances right before building. Any account whose
+ * on-chain state no longer matches what the user previewed is dropped.
+ */
+export async function refreshActions(connection: Connection, owner: string, actions: CleanupAction[]) {
+  const fresh = new Map((await getTokenAccounts(connection, owner)).map((a) => [a.account, a]));
+  const kept: CleanupAction[] = [];
+  const dropped: { action: CleanupAction; reason: string }[] = [];
+  for (const act of actions) {
+    const now = fresh.get(act.account.account);
+    if (!now) dropped.push({ action: act, reason: "Account no longer exists." });
+    else if (now.frozen) dropped.push({ action: act, reason: "Account is frozen." });
+    else if (act.kind === "close" && now.amountRaw !== "0") dropped.push({ action: act, reason: "It has a balance again." });
+    else if (act.kind === "burn_close" && now.amountRaw !== act.account.amountRaw)
+      dropped.push({ action: act, reason: "Balance changed since the preview." });
+    else kept.push(act);
+  }
+  return { kept, dropped };
+}
+
+export async function buildCleanupTransactions(connection: Connection, owner: PublicKey, actions: CleanupAction[]) {
+  const { blockhash } = await connection.getLatestBlockhash("confirmed");
+  const txs: VersionedTransaction[] = [];
+  for (let i = 0; i < actions.length; i += ACCOUNTS_PER_TX) {
+    const batch = actions.slice(i, i + ACCOUNTS_PER_TX);
+    const ixs = [
+      ComputeBudgetProgram.setComputeUnitLimit({ units: 20_000 * batch.length + 10_000 }),
+      ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 }),
+      ...batch.flatMap((a) => instructionsFor(a, owner)),
+    ];
+    const msg = new TransactionMessage({ payerKey: owner, recentBlockhash: blockhash, instructions: ixs }).compileToV0Message();
+    txs.push(new VersionedTransaction(msg));
+  }
+  return txs;
+}
+
+/** Simulate before asking for a signature. Returns plain-English errors per tx. */
+export async function simulateAll(connection: Connection, txs: VersionedTransaction[]) {
+  return Promise.all(
+    txs.map(async (tx) => {
+      const sim = await connection.simulateTransaction(tx, { sigVerify: false, replaceRecentBlockhash: true });
+      return sim.value.err ? { ok: false as const, error: plainError(sim.value.err, sim.value.logs) } : { ok: true as const };
+    }),
+  );
+}
+
+function plainError(err: unknown, logs: string[] | null): string {
+  const text = JSON.stringify(err) + (logs ?? []).join(" ");
+  if (/insufficient/i.test(text)) return "Not enough SOL to pay the network fee.";
+  if (/frozen/i.test(text)) return "One of these accounts is frozen.";
+  if (/non-native account can only be closed if its balance is zero/i.test(text)) return "An account still has tokens in it.";
+  return "The network rejected this step in a test run, so we skipped it.";
+}
+
+/** Send signed txs one by one, confirm each, keep going past failures. */
+export async function sendSequential(
+  connection: Connection,
+  signed: VersionedTransaction[],
+  onProgress?: (done: number, total: number) => void,
+) {
+  const results: { signature?: string; error?: string }[] = [];
+  for (const [i, tx] of signed.entries()) {
+    try {
+      const signature = await connection.sendTransaction(tx, { maxRetries: 3 });
+      const latest = await connection.getLatestBlockhash("confirmed");
+      const conf = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
+      results.push(conf.value.err ? { signature, error: "Failed on-chain." } : { signature });
+    } catch (e) {
+      results.push({ error: e instanceof Error ? e.message : "Send failed." });
+    }
+    onProgress?.(i + 1, signed.length);
+  }
+  return results;
+}
