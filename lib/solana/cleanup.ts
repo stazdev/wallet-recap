@@ -84,6 +84,15 @@ function plainError(err: unknown, logs: string[] | null): string {
 }
 
 /** Send signed txs one by one, confirm each, keep going past failures. */
+/** Network errors in plain words. Nothing here means money moved: these never landed. */
+export function plainSendError(raw: string): string {
+  if (/blockhash not found|block height exceeded|expired/i.test(raw))
+    return "You took a little too long to approve, so the network expired it. Try again and approve within a minute.";
+  if (/insufficient (funds|lamports)|0x1\b/i.test(raw)) return "Not enough SOL to pay the network fee.";
+  if (/slippage|0x1771|exceeds desired/i.test(raw)) return "The price moved while you were approving. Try again.";
+  return "The network didn't accept it. Nothing was sent, so try again.";
+}
+
 export async function sendSequential(
   connection: Connection,
   signed: VersionedTransaction[],
@@ -95,9 +104,9 @@ export async function sendSequential(
       const signature = await connection.sendTransaction(tx, { maxRetries: 3 });
       const latest = await connection.getLatestBlockhash("confirmed");
       const conf = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
-      results.push(conf.value.err ? { signature, error: "Failed on-chain." } : { signature });
+      results.push(conf.value.err ? { signature, error: plainSendError(JSON.stringify(conf.value.err)) } : { signature });
     } catch (e) {
-      results.push({ error: e instanceof Error ? e.message : "Send failed." });
+      results.push({ error: plainSendError(e instanceof Error ? e.message : String(e)) });
     }
     onProgress?.(i + 1, signed.length);
   }
