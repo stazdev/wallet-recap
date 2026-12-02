@@ -4,7 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Check, Download, Link2, Share, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { shareQuery, shareText, type SharePayload } from "@/lib/share";
+import { shareImagePath, shareQuery, shareText, type SharePayload } from "@/lib/share";
 
 /** X's logo, drawn flat (lucide has no X mark). */
 function XMark({ className = "" }: { className?: string }) {
@@ -29,8 +29,8 @@ export function ShareSheet({ card, onClose }: { card: SharePayload; onClose: () 
   const q = shareQuery(card);
   const { longLink, image } = useMemo(() => {
     const origin = typeof window === "undefined" ? "" : window.location.origin;
-    return { longLink: `${origin}/share?${q}`, image: `/api/og?${q}` };
-  }, [q]);
+    return { longLink: `${origin}/share?${q}`, image: shareImagePath(card) };
+  }, [q, card]);
   const text = shareText(card);
 
   // Short link (/s/<id>) saved on the server; falls back to the long /share?… link.
@@ -67,8 +67,13 @@ export function ShareSheet({ card, onClose }: { card: SharePayload; onClose: () 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // `via` makes X append "via @coingecko_api" itself; a typed mention got dropped from posts.
   const postOnX = () =>
-    window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(link)}`, "_blank", "noopener,noreferrer");
+    window.open(
+      `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(link)}&via=coingecko_api`,
+      "_blank",
+      "noopener,noreferrer",
+    );
 
   const nativeShare = async () => {
     try {
