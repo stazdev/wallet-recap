@@ -4,6 +4,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Wallet } from "lucide-react";
 import { useRef } from "react";
+import { coinAddress, isDuplicate } from "@/lib/coins";
 import type { CoinActivity } from "@/lib/types";
 import { TokenLogo } from "./TokenLogo";
 
@@ -29,7 +30,7 @@ function describe(c: CoinActivity) {
  * Hub-and-spoke infographic: the wallet on the left, a curved line drawn out to
  * every coin traded in the period, each with a one-line summary. Flat ink lines.
  */
-export function CoinFan({ coins }: { coins: CoinActivity[] }) {
+export function CoinFan({ coins, dupes }: { coins: CoinActivity[]; dupes?: Set<string> }) {
   const ref = useRef<HTMLDivElement>(null);
   const h = coins.length * ROW;
   const cy = h / 2;
@@ -85,7 +86,12 @@ export function CoinFan({ coins }: { coins: CoinActivity[] }) {
         {coins.map((c) => (
           <li key={c.address} className="fan-row flex items-center gap-1.5 whitespace-nowrap" style={{ height: ROW }}>
             <TokenLogo src={c.logo} symbol={c.symbol} size={22} />
-            <span className="max-w-[34%] shrink-0 truncate text-[15px] font-semibold">{c.symbol}</span>
+            <span className="flex max-w-[34%] shrink-0 flex-col leading-tight">
+              <span className="truncate text-[15px] font-semibold">{c.symbol}</span>
+              {dupes && isDuplicate(dupes, c.symbol) && (
+                <span className="truncate font-mono text-[10px] text-ink-faint">{coinAddress(c.address)}</span>
+              )}
+            </span>
             <span className="shrink-0 text-ink-faint">–</span>
             <span className="min-w-0 flex-1 truncate text-[13px] text-ink-soft">{describe(c)}</span>
             <span className="shrink-0 text-[13px] font-medium tabular-nums">{compactUsd(c.volumeUsd)}</span>

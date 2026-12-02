@@ -3,6 +3,7 @@
 import { ArrowDownRight, ArrowUpRight, BarChart3, ChevronRight, Coins, Network, Sparkles, Trophy, UserRound } from "lucide-react";
 import type { CoinActivity, RecapCard } from "@/lib/types";
 import { Attribution } from "./Attribution";
+import { duplicateSymbols } from "@/lib/coins";
 import { CoinFan } from "./ui/CoinFan";
 import { CountUp } from "./ui/CountUp";
 import { Illustration, type IllustrationKind } from "./ui/Illustration";
@@ -108,7 +109,7 @@ function CoinsBody({ card, coins, onOpen }: { card: RecapCard; coins: CoinActivi
         aria-label={`See all ${coins.length} coins with buy and sell branches`}
         className="press flex min-h-0 flex-1 cursor-pointer items-center py-5 text-left"
       >
-        <CoinFan coins={coins.slice(0, 8)} />
+        <CoinFan coins={coins.slice(0, 8)} dupes={duplicateSymbols(coins)} />
       </button>
       <div className="story-bit flex items-center justify-between gap-3">
         {card.context && <p className="text-[15px] leading-snug text-ink-soft">{card.context}</p>}

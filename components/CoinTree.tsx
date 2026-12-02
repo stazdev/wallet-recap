@@ -6,6 +6,7 @@ import { Wallet, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { shortAddress } from "@/lib/address";
 import type { CoinActivity } from "@/lib/types";
+import { coinAddress, duplicateSymbols, isDuplicate } from "@/lib/coins";
 import { Attribution } from "./Attribution";
 import { TokenLogo } from "./ui/TokenLogo";
 
@@ -62,6 +63,7 @@ export function CoinTree({
     setFilter((cur) => (cur === f && f !== "all" ? "all" : f));
     scroller.current?.scrollTo({ top: 0 });
   };
+  const dupes = useMemo(() => duplicateSymbols(coins), [coins]);
   const totals = useMemo(
     () => coins.reduce((t, c) => ({ buy: t.buy + c.buyUsd, sell: t.sell + c.sellUsd, buys: t.buys + c.buys, sells: t.sells + c.sells }), { buy: 0, sell: 0, buys: 0, sells: 0 }),
     [coins],
@@ -162,7 +164,14 @@ export function CoinTree({
 
           <div key={filter}>
             {shown.map((c, i) => (
-              <CoinGroup key={c.address} coin={c} mode={filter} last={i === shown.length - 1} scroller={scroller} />
+              <CoinGroup
+                key={c.address}
+                coin={c}
+                mode={filter}
+                last={i === shown.length - 1}
+                showAddress={isDuplicate(dupes, c.symbol)}
+                scroller={scroller}
+              />
             ))}
           </div>
           {!shown.length && <p className="mt-6 text-sm text-ink-soft">No coins here for this period.</p>}
@@ -185,11 +194,13 @@ function CoinGroup({
   coin,
   mode,
   last,
+  showAddress,
   scroller,
 }: {
   coin: CoinActivity;
   mode: Filter;
   last: boolean;
+  showAddress: boolean;
   scroller: RefObject<HTMLDivElement | null>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -271,7 +282,20 @@ function CoinGroup({
       {/* coin row */}
       <div className="tree-text absolute right-0 flex items-center gap-2 whitespace-nowrap" style={{ left: COIN_X + 10, top: 0, height: COIN_ROW }}>
         <TokenLogo src={coin.logo} symbol={coin.symbol} size={26} />
-        <span className="min-w-0 truncate text-[16px] font-semibold">{coin.symbol}</span>
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-[16px] font-semibold">{coin.symbol}</span>
+          {showAddress && (
+            // Same name as another coin: show which one, linked to Solscan.
+            <a
+              href={`https://solscan.io/token/${coin.address}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="truncate font-mono text-[11px] text-ink-faint underline-offset-2 hover:underline"
+            >
+              {coinAddress(coin.address)}
+            </a>
+          )}
+        </span>
         <span className="shrink-0 text-ink-faint">–</span>
         <span className="shrink-0 text-[13px] text-ink-soft">{headline}</span>
       </div>
