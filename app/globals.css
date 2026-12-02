@@ -1,26 +1,191 @@
 @import "tailwindcss";
 
+/*
+ * Wallet Recap theme: soft warm-gray background, flat frosted tiles, lime accent.
+ * Flat by design (matches the reference): no drop shadows anywhere.
+ * Light only.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+
+  --bg-top: #efefec;
+  --bg-bottom: #d6d6d2;
+  --ink: #1d1d1b;
+  --ink-soft: #5c5c58;
+  --ink-faint: #8f8f8a;
+  --lime: #e4f98c;
+  --lime-deep: #cbe85a;
+  --graphite: #2a2a28;
+  --danger: #d9534f;
+  --gain: #3f8f3a;
+
+  --glass: rgb(255 255 255 / 0.46);
+  --glass-strong: rgb(255 255 255 / 0.7);
+  --glass-border: rgb(255 255 255 / 0.65);
+
+  --r-tile: 28px;
+  --r-card: 34px;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-faint: var(--ink-faint);
+  --color-lime: var(--lime);
+  --color-lime-deep: var(--lime-deep);
+  --color-graphite: var(--graphite);
+  --color-danger: var(--danger);
+  --color-gain: var(--gain);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background: var(--bg-bottom);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  min-height: 100dvh;
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background:
+    radial-gradient(120% 60% at 50% 0%, rgb(255 255 255 / 0.85), transparent 60%),
+    radial-gradient(80% 50% at 85% 75%, rgb(255 255 255 / 0.35), transparent 70%),
+    linear-gradient(180deg, var(--bg-top), var(--bg-bottom));
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+/* ---------- Flat frosted surfaces ---------- */
+
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+
+.glass-strong {
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+}
+
+.tile {
+  border-radius: var(--r-tile);
+}
+
+/* Lime "active" tile, like the Front Door card in the reference */
+.tile-lime {
+  background: var(--lime);
+  border: 1px solid var(--lime);
+}
+
+/* Round flat icon button (avatar / bell / dock) */
+.icon-btn {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--glass-strong);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.25s;
+}
+/* `scale` (not `transform`) so press feedback never fights GSAP transforms */
+.icon-btn:active {
+  scale: 0.92;
+}
+.icon-btn[data-active="true"] {
+  background: var(--graphite);
+  color: white;
+  border-color: rgb(255 255 255 / 0.15);
+}
+
+.icon-chip {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.9);
+}
+
+.btn-dark {
+  background: var(--graphite);
+  color: white;
+  border-radius: 999px;
+  transition: scale 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s;
+}
+.btn-dark:active {
+  scale: 0.97;
+}
+.btn-dark:disabled {
+  opacity: 0.35;
+}
+
+.press {
+  transition: scale 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.press:active {
+  scale: 0.97;
+}
+
+/* Giant faded screen title, like "HOMELY" in the reference */
+.backdrop-word {
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 0.82;
+}
+.backdrop-word > * {
+  background: linear-gradient(180deg, rgb(70 70 66 / 0.85), rgb(120 120 115 / 0.4));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.hide-scrollbar {
+  scrollbar-width: none;
+}
+
+/* Wallet adapter modal, flat to match */
+.wallet-adapter-modal-wrapper {
+  background: rgb(250 250 247 / 0.9) !important;
+  backdrop-filter: blur(24px);
+  border-radius: var(--r-card) !important;
+  color: var(--ink) !important;
+  box-shadow: none !important;
+}
+.wallet-adapter-modal-title,
+.wallet-adapter-modal-list .wallet-adapter-button {
+  color: var(--ink) !important;
+  font-family: inherit !important;
+}
+.wallet-adapter-modal-list .wallet-adapter-button:hover {
+  background: rgb(0 0 0 / 0.05) !important;
+}
+.wallet-adapter-modal-button-close {
+  background: rgb(0 0 0 / 0.06) !important;
+}
+.wallet-adapter-modal-button-close svg {
+  fill: var(--ink) !important;
+}
+.wallet-adapter-modal-overlay {
+  background: rgb(220 220 215 / 0.55) !important;
+  backdrop-filter: blur(6px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
