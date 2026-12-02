@@ -74,7 +74,7 @@ _TODO: add 2–4 screenshots or GIFs._
 | Monthly recap | 🟡 Same cards as weekly for now; comparison with last month to do |
 | 2026 Wrapped | 🟡 Year in numbers, net result, best/worst trade, trader type done; biggest miss, diamond hands, graveyard, locked SOL to do |
 | Wallet health classification | 🟡 Rules done; token market data parsing not yet verified with real responses |
-| Cleanup transactions (close, burn + close) | 🟡 Built; not yet tested on devnet or mainnet |
+| Cleanup transactions (close, burn + close) | ✅ Sign-and-send flow in the app; cleanup code tested end to end on devnet (`npm run test:cleanup`); not yet tried on a mainnet junk wallet |
 | Dust sweep via Jupiter | ⬜ Stub (should-have) |
 | Share card image | ✅ Route works; visual design still to match the app theme |
 | UI | ✅ Flat frosted theme with GSAP motion on landing, story, summary and health |
@@ -412,6 +412,21 @@ Real responses in `fixtures/` can be used to build and test the UI offline.
 - empties are closed, the dead token is burned and closed, the kept token is untouched, and the rent comes back
 
 Last run (2026-12-02): all 15 checks passed; 3 accounts cleaned in one transaction, rent returned matched the preview minus the network fee.
+
+### Trying the cleanup in the app with Phantom (devnet)
+
+1. Install [Phantom](https://phantom.com), then **Settings → Developer Settings → Testnet Mode** on, network **Solana Devnet**. Copy your address.
+2. Point the app at devnet in `.env.local`, then restart `npm run dev`:
+   ```
+   SOLANA_RPC_URL=https://api.devnet.solana.com
+   NEXT_PUBLIC_SOLANA_RPC_URL=https://api.devnet.solana.com
+   ```
+3. Give your wallet junk to clean (the test wallet pays, and sends you 0.01 devnet SOL for fees if needed):
+   ```bash
+   npm run devnet:junk -- <your Phantom devnet address>
+   ```
+4. Open `/health/<your address>`, connect Phantom, pick what to clean, tick the burn confirmation, and press **Clean**. Phantom asks once for all transactions; the app shows "Checking → Testing → Waiting for your wallet → Sending 1 of 1", then a receipt with the SOL recovered and Solscan links.
+5. Set the two RPC lines back to mainnet when you're done.
 
 The public devnet faucet no longer works from scripts, so on the first run it prints the test wallet's address: get 1 free devnet SOL for it at https://faucet.solana.com (sign in with GitHub, choose Devnet), then run it again.
 
