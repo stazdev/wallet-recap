@@ -104,7 +104,7 @@ export function HealthView({ address }: { address: string }) {
                 <>
                   <span className="block text-[11px] text-ink-faint">Small coins you can still sell</span>
                   <span className="block text-[15px] font-medium">
-                    Sell {health.counts.sweep} to free about {sol(health.sweepLamports)}
+                    Sell {health.counts.sweep} here to free about {sol(health.sweepLamports)}
                   </span>
                 </>
               ) : (

@@ -2,10 +2,12 @@
 
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 import type { VersionedTransaction } from "@solana/web3.js";
-import { Archive, Check, ExternalLink, Loader2, ShieldAlert, Skull, X } from "lucide-react";
+import { Archive, Check, Coins, ExternalLink, Loader2, ShieldAlert, Skull, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { sol } from "@/lib/format";
+import { sol, usd } from "@/lib/format";
 import { clusterOf, solscanTx } from "@/lib/solana/cluster";
+import { getTokenAccounts } from "@/lib/solana/accounts";
+import { buildSweepTransaction, getSweepQuote, simulateSweep } from "@/lib/solana/jupiter";
 import {
   ACCOUNTS_PER_TX,
   buildCleanupTransactions,
@@ -18,13 +20,15 @@ import type { ClassifiedAccount } from "@/lib/types";
 import { CountUp } from "./ui/CountUp";
 import { Toggle } from "./ui/Toggle";
 
-type Phase = "checking" | "testing" | "signing" | "sending";
+type Phase = "checking" | "pricing" | "sellSign" | "selling" | "testing" | "signing" | "sending";
 type Skipped = { label: string; reason: string };
 type Receipt = {
   recovered: number; // lamports from accounts actually closed
   closed: number;
   burned: number;
-  txs: { signature?: string; error?: string }[];
+  sold: number;
+  soldLamports: number; // SOL from sales, as quoted by Jupiter
+  txs: { signature?: string; error?: string; kind: "sell" | "clean" }[];
   skipped: Skipped[];
 };
 
@@ -46,8 +50,9 @@ function walletError(e: unknown) {
 export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccount[]; onDone?: () => void }) {
   const { connection } = useConnection();
   const { publicKey, signAllTransactions, signTransaction } = useWallet();
-  const candidates = accounts.filter((a) => a.bucket === "empty" || a.bucket === "dead");
-  // Only empty accounts start selected; burning dead tokens is always opt-in.
+  // Sweep coins (under $1, still sellable) are sold for SOL first, then closed.
+  const candidates = accounts.filter((a) => a.bucket === "empty" || a.bucket === "dead" || a.bucket === "sweep");
+  // Only empty accounts start selected; burning and selling are always opt-in.
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(candidates.filter((a) => a.bucket === "empty").map((a) => a.account)),
   );
@@ -60,6 +65,7 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
 
   const chosen = candidates.filter((a) => selected.has(a.account));
   const burns = chosen.filter((a) => a.bucket === "dead").length;
+  const sells = chosen.filter((a) => a.bucket === "sweep").length;
   const lamports = chosen.reduce((s, a) => s + a.lamports, 0);
   const busy = phase !== null;
   const devnet = clusterOf(connection.rpcEndpoint) !== "mainnet";
@@ -78,13 +84,86 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
     setReceipt(null);
     requestAnimationFrame(() => panel.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
     const skipped: Skipped[] = [];
+    const owner = publicKey.toBase58();
+    const signAll = async (txs: VersionedTransaction[]) => {
+      try {
+        return signAllTransactions ? await signAllTransactions(txs) : await Promise.all(txs.map((t) => signTransaction!(t)));
+      } catch (e) {
+        throw new Error(walletError(e));
+      }
+    };
+    const sellReceipts: Receipt["txs"] = [];
+    let sold = 0;
+    let soldLamports = 0;
     try {
-      // 1. Fresh balances: drop anything that changed since the preview.
+      // A. Sell the chosen small coins for SOL (one swap each), so their accounts end up empty.
+      const toSell = chosen.filter((a) => a.bucket === "sweep");
+      const nowEmpty: ClassifiedAccount[] = [];
+      if (toSell.length) {
+        setPhase("pricing");
+        const fresh = new Map((await getTokenAccounts(connection, owner)).map((a) => [a.account, a]));
+        const sales: { account: ClassifiedAccount; tx: VersionedTransaction; out: number }[] = [];
+        for (const a of toSell) {
+          const cur = fresh.get(a.account);
+          if (!cur) {
+            skipped.push({ label: label(a), reason: "Account no longer exists." });
+            continue;
+          }
+          if (cur.amountRaw === "0") {
+            nowEmpty.push({ ...a, amountRaw: "0", uiAmount: 0 }); // already sold elsewhere: just close it
+            continue;
+          }
+          const quote = await getSweepQuote(a.mint, cur.amountRaw).catch(() => null);
+          if (!quote) {
+            skipped.push({ label: label(a), reason: "No one is buying this right now, so we left it." });
+            continue;
+          }
+          try {
+            const tx = await buildSweepTransaction(quote, owner);
+            const sim = await simulateSweep(connection, tx);
+            if (!sim.ok) {
+              skipped.push({ label: label(a), reason: "Selling failed in a test run, so we left it." });
+              continue;
+            }
+            sales.push({ account: { ...a, amountRaw: "0", uiAmount: 0 }, tx, out: Number(quote.outAmount) });
+          } catch {
+            skipped.push({ label: label(a), reason: "Couldn't get a sale ready, so we left it." });
+          }
+        }
+
+        if (sales.length) {
+          setPhase("sellSign");
+          const signedSales = await signAll(sales.map((s) => s.tx));
+          setPhase("selling");
+          setProgress({ done: 0, total: signedSales.length });
+          const res = await sendSequential(connection, signedSales, (done, total) => setProgress({ done, total }));
+          res.forEach((r, i) => {
+            sellReceipts.push({ ...r, kind: "sell" });
+            if (r.signature && !r.error) {
+              sold++;
+              soldLamports += sales[i].out;
+              nowEmpty.push(sales[i].account);
+            } else skipped.push({ label: label(sales[i].account), reason: r.error ?? "The sale didn't go through." });
+          });
+          setProgress(null);
+        }
+      }
+
+      // B. Close: chosen empty/dead accounts, plus the ones just sold. Fresh balances first.
       setPhase("checking");
-      const actions: CleanupAction[] = chosen.map((a) => ({ kind: a.bucket === "dead" ? "burn_close" : "close", account: a }));
-      const { kept, dropped } = await refreshActions(connection, publicKey.toBase58(), actions);
+      const actions: CleanupAction[] = [
+        ...chosen.filter((a) => a.bucket !== "sweep").map((a): CleanupAction => ({ kind: a.bucket === "dead" ? "burn_close" : "close", account: a })),
+        ...nowEmpty.map((a): CleanupAction => ({ kind: "close", account: a })),
+      ];
+      const { kept, dropped } = actions.length ? await refreshActions(connection, owner, actions) : { kept: [], dropped: [] };
       for (const d of dropped) skipped.push({ label: label(d.action.account), reason: d.reason });
-      if (!kept.length) throw new Error("Nothing left to clean: every account changed since the preview.");
+      if (!kept.length) {
+        if (sold) {
+          setReceipt({ recovered: 0, closed: 0, burned: 0, sold, soldLamports, txs: sellReceipts, skipped });
+          return;
+        }
+        throw new Error("Nothing left to clean: every account changed since the preview.");
+      }
 
       // 2. Build and test every transaction before asking for a signature.
       setPhase("testing");
@@ -98,14 +177,7 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
 
       // 3. One wallet prompt for everything (falls back to one prompt per transaction).
       setPhase("signing");
-      let signed: VersionedTransaction[];
-      try {
-        signed = signAllTransactions
-          ? await signAllTransactions(good.map((b) => b.tx))
-          : await Promise.all(good.map((b) => signTransaction!(b.tx)));
-      } catch (e) {
-        throw new Error(walletError(e));
-      }
+      const signed = await signAll(good.map((b) => b.tx));
 
       // 4. Send one at a time, keep going past failures.
       setPhase("sending");
@@ -125,9 +197,11 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
           }
         } else for (const a of acts) skipped.push({ label: label(a.account), reason: r.error ?? "Didn't go through." });
       });
-      setReceipt({ recovered, closed, burned, txs: results, skipped });
+      setReceipt({ recovered, closed, burned, sold, soldLamports, txs: [...sellReceipts, ...results.map((r) => ({ ...r, kind: "clean" as const }))], skipped });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Nothing was sent.");
+      // If coins were already sold, show that rather than a bare error.
+      if (sold) setReceipt({ recovered: 0, closed: 0, burned: 0, sold, soldLamports, txs: sellReceipts, skipped: [...skipped, { label: "Closing", reason: e instanceof Error ? e.message : "Didn't finish." }] });
+      else setError(e instanceof Error ? e.message : "Something went wrong. Nothing was sent.");
     } finally {
       setPhase(null);
       setProgress(null);
@@ -137,26 +211,7 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
   if (receipt) return <ReceiptCard receipt={receipt} endpoint={connection.rpcEndpoint} onDone={onDone} />;
 
   if (!candidates.length) {
-    // Sweep coins still have value, so we don't burn them; say how to free their SOL instead.
-    const sweep = accounts.filter((a) => a.bucket === "sweep");
-    const freed = sweep.reduce((s, a) => s + a.lamports, 0);
-    return (
-      <div className="reveal glass-strong rounded-[var(--r-card)] p-5 text-[15px] leading-snug">
-        {sweep.length ? (
-          <>
-            <p className="font-medium">Nothing to close yet.</p>
-            <p className="mt-1.5 text-ink-soft">
-              {sweep.length === 1 ? "1 coin" : `${sweep.length} coins`} ({sweep.map(label).slice(0, 3).join(", ")}
-              {sweep.length > 3 ? "…" : ""}) {sweep.length === 1 ? "is" : "are"} worth under $1 but can still be sold. Sell{" "}
-              {sweep.length === 1 ? "it" : "them"} in your wallet (swap 100% to SOL), then come back to close the empty{" "}
-              {sweep.length === 1 ? "account" : "accounts"} and get about {sol(freed)} back.
-            </p>
-          </>
-        ) : (
-          "Nothing to clean. Your wallet is already tidy."
-        )}
-      </div>
-    );
+    return <div className="reveal glass-strong rounded-[var(--r-card)] p-5 text-[15px]">Nothing to clean. Your wallet is already tidy.</div>;
   }
 
   return (
@@ -165,7 +220,8 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
 
       {candidates.map((a) => {
         const dead = a.bucket === "dead";
-        const Icon = dead ? Skull : Archive;
+        const sweep = a.bucket === "sweep";
+        const Icon = dead ? Skull : sweep ? Coins : Archive;
         return (
           <div key={a.account} className="reveal glass tile flex items-center gap-3 p-3 pr-4">
             <span className="icon-chip">
@@ -173,9 +229,11 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
             </span>
             <div className="min-w-0 flex-1 leading-tight">
               <div className="truncate text-[15px] font-medium">
-                {dead ? "Burn and close" : "Close"} · {label(a)}
+                {dead ? "Burn and close" : sweep ? "Sell and close" : "Close"} · {label(a)}
               </div>
-              <div className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-soft">{a.reason}</div>
+              <div className="mt-0.5 line-clamp-2 text-[12.5px] text-ink-soft">
+                {sweep ? `Worth about ${usd(a.valueUsd)}. We sell it for SOL, then close the account.` : a.reason}
+              </div>
             </div>
             <Toggle checked={selected.has(a.account)} onChange={(v) => toggle(a.account, v)} label={`Select ${label(a)}`} disabled={busy} />
           </div>
@@ -194,7 +252,7 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
         </div>
       )}
 
-      <div ref={panel}>{(busy || error) && <Progress phase={phase} progress={progress} error={error} />}</div>
+      <div ref={panel}>{(busy || error) && <Progress phase={phase} progress={progress} error={error} withSell={sells > 0} />}</div>
 
       <button
         onClick={run}
@@ -206,19 +264,37 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
       </button>
       <p className="reveal px-2 text-center text-xs text-ink-faint">
         We check balances and test every step before your wallet asks you to sign.
+        {sells > 0 && " Sales go through Jupiter at the best price it finds, and your wallet asks twice: once to sell, then to close."}
       </p>
     </div>
   );
 }
 
-const STEPS: { phase: Phase; label: string }[] = [
+const SELL_STEPS: { phase: Phase; label: string }[] = [
+  { phase: "pricing", label: "Getting prices and testing the sales" },
+  { phase: "sellSign", label: "Waiting for your wallet (sell)" },
+  { phase: "selling", label: "Selling" },
+];
+const CLEAN_STEPS: { phase: Phase; label: string }[] = [
   { phase: "checking", label: "Checking your balances" },
   { phase: "testing", label: "Testing every step" },
   { phase: "signing", label: "Waiting for your wallet" },
   { phase: "sending", label: "Sending" },
 ];
 
-function Progress({ phase, progress, error }: { phase: Phase | null; progress: { done: number; total: number } | null; error: string | null }) {
+function Progress({
+  phase,
+  progress,
+  error,
+  withSell,
+}: {
+  phase: Phase | null;
+  progress: { done: number; total: number } | null;
+  error: string | null;
+  withSell: boolean;
+}) {
+  // With sales: the sell round first, then the close round.
+  const STEPS = withSell ? [...SELL_STEPS, ...CLEAN_STEPS] : CLEAN_STEPS;
   const at = phase ? STEPS.findIndex((s) => s.phase === phase) : -1;
   return (
     <section className="glass-strong mt-2 rounded-[var(--r-card)] p-5" aria-live="polite">
@@ -238,7 +314,7 @@ function Progress({ phase, progress, error }: { phase: Phase | null; progress: {
               </span>
               <span className="text-[15px]">
                 {s.label}
-                {s.phase === "sending" && progress ? ` · ${progress.done} of ${progress.total} done` : ""}
+                {(s.phase === "sending" || s.phase === "selling") && progress && s.phase === phase ? ` · ${progress.done} of ${progress.total} done` : ""}
               </span>
             </li>
           ))}
@@ -249,17 +325,19 @@ function Progress({ phase, progress, error }: { phase: Phase | null; progress: {
 }
 
 function ReceiptCard({ receipt, endpoint, onDone }: { receipt: Receipt; endpoint: string; onDone?: () => void }) {
-  const { recovered, closed, burned, txs, skipped } = receipt;
+  const { recovered, closed, burned, sold, soldLamports, txs, skipped } = receipt;
+  const total = recovered + soldLamports;
   return (
     <div className="flex flex-col gap-3">
       <section className="tile-lime rounded-[var(--r-card)] p-6">
-        <p className="text-sm text-ink-soft">{closed ? "Done" : "Nothing went through"}</p>
+        <p className="text-sm text-ink-soft">{closed || sold ? "Done" : "Nothing went through"}</p>
         <h3 className="mt-1 text-[30px] font-semibold leading-tight tracking-tight">
-          You recovered <CountUp value={sol(recovered)} />
+          You recovered <CountUp value={sol(total)} />
         </h3>
         <p className="mt-2 text-[15px] text-ink-soft">
-          {closed} account{closed === 1 ? "" : "s"} closed{burned ? `, ${burned} dead token${burned === 1 ? "" : "s"} burned` : ""}. A tiny network fee
-          comes off the total.
+          {sold ? `${sold} coin${sold === 1 ? "" : "s"} sold for about ${sol(soldLamports)}. ` : ""}
+          {closed} account{closed === 1 ? "" : "s"} closed{burned ? `, ${burned} dead token${burned === 1 ? "" : "s"} burned` : ""}
+          {recovered ? `, giving back ${sol(recovered)}` : ""}. A tiny network fee comes off the total.
         </p>
       </section>
 
@@ -270,7 +348,7 @@ function ReceiptCard({ receipt, endpoint, onDone }: { receipt: Receipt; endpoint
             <li key={i} className="flex items-center justify-between gap-3 text-[14px]">
               <span className="flex items-center gap-2">
                 {t.signature && !t.error ? <Check className="size-4 text-gain" strokeWidth={2.4} /> : <X className="size-4 text-danger" strokeWidth={2.4} />}
-                {i + 1} of {txs.length}
+                {t.kind === "sell" ? "Sale" : "Cleanup"} {i + 1} of {txs.length}
               </span>
               {t.signature ? (
                 <a href={solscanTx(t.signature, endpoint)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-ink-soft underline-offset-2 hover:underline">
