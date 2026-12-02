@@ -97,6 +97,13 @@ export function Landing({ demoWallet }: { demoWallet?: string }) {
       </label>
       {showError && <p className="reveal -mt-1 mb-3 pl-5 text-xs text-danger">That doesn&apos;t look like a Solana address.</p>}
 
+      {/* Up here, not at the bottom: on phones the dock covers the bottom of the first screen */}
+      {demoWallet && !showError && (
+        <button onClick={() => go(demoWallet)} className="reveal -mt-1 mb-3 self-start pl-5 text-sm text-ink-soft">
+          No wallet handy? <span className="font-medium text-ink underline underline-offset-4">Try a demo wallet</span>
+        </button>
+      )}
+
       {/* Period tiles + wallet tile, 2×2 like the reference */}
       <div className="grid grid-cols-2 gap-3">
         {PERIODS.map((p) => (
@@ -131,14 +138,7 @@ export function Landing({ demoWallet }: { demoWallet?: string }) {
         </span>
       </button>
 
-      <div className="reveal mt-4 flex items-center justify-between px-2">
-        {demoWallet ? (
-          <button onClick={() => go(demoWallet)} className="text-sm text-ink-soft underline-offset-4 hover:underline">
-            Try a demo wallet
-          </button>
-        ) : (
-          <span />
-        )}
+      <div className="reveal mt-4 flex justify-end px-2">
         <Attribution />
       </div>
     </main>

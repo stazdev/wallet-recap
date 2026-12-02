@@ -41,7 +41,8 @@ export function Header() {
         </span>
       </button>
 
-      {screen === "home" ? (
+      {/* Share only exists inside a recap; elsewhere this slot links to the data source. */}
+      {screen !== "recap" ? (
         <Link href="https://www.coingecko.com/en/api" target="_blank" className="icon-btn press size-12 text-[10px] font-semibold leading-none" aria-label="Data by CoinGecko API">
           CG
         </Link>
