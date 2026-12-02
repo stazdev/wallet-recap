@@ -1,6 +1,23 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, BarChart3, ChevronRight, Coins, Network, Sparkles, Trophy, UserRound } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpDown,
+  ArrowUpRight,
+  BarChart3,
+  ChevronRight,
+  Coins,
+  Gem,
+  Ghost,
+  Lock,
+  Network,
+  Skull,
+  Sparkles,
+  TrendingUp,
+  Trophy,
+  UserRound,
+} from "lucide-react";
+import Link from "next/link";
 import type { CoinActivity, RecapCard } from "@/lib/types";
 import { Attribution } from "./Attribution";
 import { duplicateSymbols } from "@/lib/coins";
@@ -18,16 +35,26 @@ const ICONS: Record<string, typeof Coins> = {
   worst: ArrowDownRight,
   type: UserRound,
   quiet: Sparkles,
+  changed: ArrowUpDown,
+  dead: Skull,
+  miss: TrendingUp,
+  diamond: Gem,
+  graveyard: Ghost,
+  locked: Lock,
 };
 
-const ILLUSTRATED = new Set<IllustrationKind>(["net", "best", "worst", "numbers", "type", "quiet"]);
-const illustrationFor = (id: string): IllustrationKind => (ILLUSTRATED.has(id as IllustrationKind) ? (id as IllustrationKind) : "numbers");
+const ILLUSTRATED = new Set<IllustrationKind>(["net", "best", "worst", "numbers", "type", "quiet", "miss", "diamond", "graveyard", "locked"]);
+function illustrationFor(card: RecapCard): IllustrationKind {
+  if (card.id === "dead") return "graveyard";
+  if (card.id === "changed") return /\s-/.test(card.value ?? "") ? "worst" : "best";
+  return ILLUSTRATED.has(card.id as IllustrationKind) ? (card.id as IllustrationKind) : "numbers";
+}
 
-/** Number colour from its sign: gains green, losses red, everything else ink. */
+/** Number colour from its sign ("+$12", "PUMP -3.9%"): gains green, losses red, else ink. */
 function tone(value?: string) {
   if (!value) return "text-ink";
-  if (/^~?\+/.test(value)) return "text-gain";
-  if (/^~?-/.test(value)) return "text-danger";
+  if (/(^|\s)~?\+/.test(value)) return "text-gain";
+  if (/(^|\s)~?-/.test(value)) return "text-danger";
   return "text-ink";
 }
 
@@ -74,7 +101,7 @@ export function StoryCard({
         <>
           {/* Illustration fills the space between the top row and the text */}
           <div className="story-bit flex min-h-0 flex-1 items-center justify-center py-4">
-            <Illustration kind={illustrationFor(card.id)} className="h-full max-h-[240px] w-full" />
+            <Illustration kind={illustrationFor(card)} className="h-full max-h-[240px] w-full" />
           </div>
           <CardText card={card} />
         </>
@@ -143,6 +170,17 @@ function CardText({ card }: { card: RecapCard }) {
             <TokenLogo src={card.token.logo} symbol={card.token.symbol} size={28} />
             <CoinName symbol={card.token.symbol} />
           </span>
+        )}
+        {card.cta && (
+          // Stop pointer events so tapping the button doesn't also skip to the next card.
+          <Link
+            href={card.cta.href}
+            onPointerDown={(e) => e.stopPropagation()}
+            onPointerUp={(e) => e.stopPropagation()}
+            className="story-bit press mt-5 flex w-fit items-center gap-1 rounded-full bg-graphite py-2.5 pl-5 pr-4 text-sm font-medium text-white"
+          >
+            {card.cta.label} <ChevronRight className="size-4" strokeWidth={2} />
+          </Link>
         )}
       </div>
   );

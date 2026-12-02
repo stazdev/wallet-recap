@@ -9,7 +9,18 @@ import { useRef, type ReactNode } from "react";
  * No shadows, no gradients: lime, graphite and white shapes on the card.
  * Each one animates in with GSAP; `loop` keeps it moving (used while loading).
  */
-export type IllustrationKind = "net" | "best" | "worst" | "numbers" | "type" | "quiet" | "loading";
+export type IllustrationKind =
+  | "net"
+  | "best"
+  | "worst"
+  | "numbers"
+  | "type"
+  | "quiet"
+  | "loading"
+  | "miss"
+  | "diamond"
+  | "graveyard"
+  | "locked";
 
 const LIME = "#e4f98c";
 const INK = "#2a2a28";
@@ -196,6 +207,95 @@ const ART: Record<IllustrationKind, ReactNode> = {
   ),
 
   loading: <Bars highlight={3} />,
+
+  // sold here (dot + dashed line), then the price kept climbing
+  miss: (
+    <>
+      <Grid />
+      <path className="draw" d="M20 150 L70 140 L110 128" fill="none" stroke={INK} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+      <path className="fade" d="M110 128 L160 112 L205 84 L250 70 L300 30 L300 180 L110 180 Z" fill={LIME} opacity={0.5} />
+      <path className="draw" d="M110 128 L160 112 L205 84 L250 70 L300 30" fill="none" stroke={INK} strokeWidth={4} strokeDasharray="2 9" strokeLinecap="round" />
+      <line className="fade" x1={110} x2={110} y1={40} y2={178} stroke={INK} strokeWidth={1.5} strokeDasharray="4 5" opacity={0.5} />
+      <g className="pop">
+        <circle cx={110} cy={128} r={11} fill={WHITE} />
+        <circle cx={110} cy={128} r={6} fill={INK} />
+      </g>
+      <g className="pop bob">
+        <rect x={56} y={52} width={46} height={26} rx={13} fill={INK} />
+        <rect x={68} y={62} width={22} height={6} rx={3} fill={WHITE} />
+      </g>
+      <g className="pop bob">
+        <circle cx={300} cy={30} r={12} fill={LIME} />
+        <circle cx={300} cy={30} r={5} fill={INK} />
+      </g>
+    </>
+  ),
+
+  // a faceted gem with a lime crown
+  diamond: (
+    <>
+      <ellipse cx={160} cy={182} rx={90} ry={8} fill={LINE} />
+      <g className="pop bob">
+        <path d="M110 70 L210 70 L240 100 L160 172 L80 100 Z" fill={WHITE} />
+        <path d="M110 70 L210 70 L240 100 L80 100 Z" fill={LIME} />
+        <path d="M80 100 L160 172 L240 100 M110 70 L135 100 L160 172 L185 100 L210 70 M135 100 L160 70 L185 100" fill="none" stroke={INK} strokeWidth={3} strokeLinejoin="round" />
+        <path d="M110 70 L210 70 L240 100 L160 172 L80 100 Z" fill="none" stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+      </g>
+      <g className="spin">
+        {[0, 1, 2, 3].map((i) => {
+          const a = (i / 4) * Math.PI * 2 + 0.4;
+          return <circle key={i} cx={160 + Math.cos(a) * 118} cy={110 + Math.sin(a) * 70} r={4} fill={INK} opacity={0.25} />;
+        })}
+      </g>
+      <g className="pop">
+        <path d="M262 46 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 l10 -4 Z" fill={INK} />
+        <path d="M56 140 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3 Z" fill={INK} opacity={0.6} />
+      </g>
+    </>
+  ),
+
+  // a row of tombstones
+  graveyard: (
+    <>
+      <rect x={20} y={168} width={280} height={14} rx={7} fill={LINE} />
+      {[
+        { x: 58, h: 70, fill: WHITE },
+        { x: 124, h: 100, fill: INK },
+        { x: 196, h: 84, fill: WHITE },
+        { x: 258, h: 58, fill: LIME },
+      ].map(({ x, h, fill }) => (
+        <g key={x} className="grow">
+          <path d={`M${x - 26} 170 L${x - 26} ${170 - h + 26} A26 26 0 0 1 ${x + 26} ${170 - h + 26} L${x + 26} 170 Z`} fill={fill} />
+          <rect x={x - 10} y={170 - h + 30} width={20} height={4} rx={2} fill={fill === INK ? WHITE : INK} opacity={0.6} />
+          <rect x={x - 14} y={170 - h + 42} width={28} height={4} rx={2} fill={fill === INK ? WHITE : INK} opacity={0.35} />
+        </g>
+      ))}
+      <g className="bob">
+        <circle cx={160} cy={36} r={14} fill={WHITE} />
+        <circle cx={168} cy={30} r={12} fill={SOFT} />
+      </g>
+    </>
+  ),
+
+  // a coin locked in a padlock
+  locked: (
+    <>
+      <ellipse cx={160} cy={182} rx={80} ry={8} fill={LINE} />
+      <g className="pop">
+        <path d="M120 92 L120 70 A40 40 0 0 1 200 70 L200 92" fill="none" stroke={INK} strokeWidth={14} strokeLinecap="round" />
+        <rect x={96} y={88} width={128} height={88} rx={24} fill={LIME} />
+      </g>
+      <g className="pop bob">
+        <Coin x={160} y={132} r={26} fill={WHITE} />
+      </g>
+      <g className="bob">
+        <Coin x={262} y={70} r={12} fill={INK} />
+      </g>
+      <g className="bob">
+        <Coin x={60} y={120} r={9} fill={WHITE} mark={false} />
+      </g>
+    </>
+  ),
 };
 
 function Bars({ highlight }: { highlight: number }) {
