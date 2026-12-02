@@ -1,24 +1,74 @@
 "use client";
 
-import { motion } from "framer-motion";
+import { ArrowDownRight, ArrowUpRight, BarChart3, Coins, Sparkles, Trophy, UserRound } from "lucide-react";
 import type { RecapCard } from "@/lib/types";
 import { Attribution } from "./Attribution";
+import { CountUp } from "./ui/CountUp";
 
-/** Placeholder story card. Full-screen, mobile-first. Restyle from the UI reference. */
-export function StoryCard({ card }: { card: RecapCard }) {
+const ICONS: Record<string, typeof Coins> = {
+  net: Coins,
+  numbers: BarChart3,
+  best: ArrowUpRight,
+  worst: ArrowDownRight,
+  type: UserRound,
+  quiet: Sparkles,
+};
+
+/** Number colour from its sign: gains green, losses red, everything else ink. */
+function tone(value?: string) {
+  if (!value) return "text-ink";
+  if (/^~?\+/.test(value)) return "text-gain";
+  if (/^~?-/.test(value)) return "text-danger";
+  return "text-ink";
+}
+
+/** One full-height frosted story card. Children carry `.story-bit` for GSAP staggering. */
+export function StoryCard({ card, index, total }: { card: RecapCard; index: number; total: number }) {
+  const Icon = ICONS[card.id] ?? Trophy;
+  const lime = card.id === "type";
+
   return (
-    <motion.section
-      key={card.id}
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -24 }}
-      transition={{ duration: 0.35 }}
-      className="flex min-h-[70vh] flex-col justify-center gap-4 rounded-3xl bg-neutral-900 p-8 text-white"
+    <article
+      className={`story-card relative flex h-full flex-col overflow-hidden rounded-[var(--r-card)] p-6 ${lime ? "tile-lime" : "glass-strong"}`}
     >
-      <h2 className="text-xl opacity-80">{card.title}</h2>
-      {card.value && <p className="text-6xl font-bold">{card.value}</p>}
-      {card.context && <p className="text-lg opacity-70">{card.context}</p>}
-      <Attribution className="mt-auto" />
-    </motion.section>
+      {/* soft light sweep across the glass */}
+      <div
+        aria-hidden
+        className="story-sheen pointer-events-none absolute -inset-x-1/2 -top-1/2 h-[200%] w-[60%] rotate-12 opacity-0"
+        style={{ background: "linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent)" }}
+      />
+
+      <div className="story-bit flex items-center justify-between">
+        <span className="icon-chip">
+          <Icon className="size-[18px]" strokeWidth={1.8} />
+        </span>
+        <span className="rounded-full bg-white/60 px-3 py-1 text-xs text-ink-soft">
+          {index + 1} of {total}
+        </span>
+      </div>
+
+      <div className="mt-auto">
+        <h2 className="story-bit text-[22px] font-medium leading-tight text-ink-soft">{card.title}</h2>
+        {card.value && (
+          <p className={`story-bit mt-3 text-[clamp(44px,14vw,64px)] font-semibold leading-[0.95] tracking-tight ${tone(card.value)}`}>
+            {/\d/.test(card.value) && card.id !== "type" ? <CountUp value={card.value} /> : card.value}
+          </p>
+        )}
+        {card.context && <p className="story-bit mt-4 text-[17px] leading-snug text-ink">{card.context}</p>}
+        {card.token?.symbol && (
+          <span className="story-bit mt-5 inline-flex items-center gap-2 rounded-full bg-white/70 py-1.5 pl-1.5 pr-4 text-sm font-medium">
+            <span className="grid size-7 place-items-center rounded-full bg-lime text-[11px] font-bold">
+              {card.token.symbol.slice(0, 2).toUpperCase()}
+            </span>
+            {card.token.symbol}
+          </span>
+        )}
+      </div>
+
+      <div className="story-bit mt-8 flex items-center justify-between text-ink-soft">
+        <span className="text-xs">Tap to continue</span>
+        <Attribution />
+      </div>
+    </article>
   );
 }
