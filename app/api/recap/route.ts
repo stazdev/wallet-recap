@@ -2,9 +2,7 @@ import type { NextRequest } from "next/server";
 import { isSolanaAddress } from "@/lib/address";
 import { CoinGeckoError } from "@/lib/coingecko";
 import { isPeriod } from "@/lib/periods";
-import { buildMonthly } from "@/lib/recap/monthly";
-import { buildWeekly } from "@/lib/recap/weekly";
-import { buildYearly } from "@/lib/recap/yearly";
+import { getRecap } from "@/lib/recap";
 
 /** Busy wallets can take 30–40s on a cold cache (many trade pages); give them room. */
 export const maxDuration = 120;
@@ -18,9 +16,7 @@ export async function GET(req: NextRequest) {
   if (!isPeriod(period)) return Response.json({ error: "Period must be week, month or year." }, { status: 400 });
 
   try {
-    const recap =
-      period === "week" ? await buildWeekly(address) : period === "month" ? await buildMonthly(address) : await buildYearly(address);
-    return Response.json(recap);
+    return Response.json(await getRecap(address, period));
   } catch (e) {
     console.error(e);
     const status = e instanceof CoinGeckoError && e.status === 429 ? 503 : 502;
