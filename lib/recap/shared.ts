@@ -1,6 +1,7 @@
 import "server-only";
 import pLimit from "p-limit";
 import { getTokenLogos, getWalletPnl, getWalletTrades, num, type TradeAttributes } from "../coingecko";
+import { displaySymbol } from "../coins";
 import { splitWindows } from "../periods";
 import type { CoinActivity } from "../types";
 
@@ -70,9 +71,17 @@ export interface TokenPnl {
   avgSellUsd: number;
   buys: number;
   sells: number;
-  /** False when CoinGecko saw no buys (airdrop, transfer in): cost basis is unknown */
+  /**
+   * Share (0–1) of sold tokens that were actually bought, all-time. Below 1 when the
+   * wallet sold tokens it got for free (airdrop, transfer in, minted): those have no cost.
+   */
+  boughtShare: number;
+  /** False when the cost is unknown or most sold tokens were free: skip for best/worst */
   hasCostBasis: boolean;
 }
+
+/** Below this share of bought tokens, a coin's "move" is mostly free tokens: skip it. */
+const MIN_BOUGHT_SHARE = 0.2;
 
 export interface PnlSummary {
   realizedUsd: number;
@@ -85,9 +94,12 @@ export async function fetchPnl(address: string): Promise<PnlSummary> {
   const res = await getWalletPnl(address);
   const tokens = new Map<string, TokenPnl>();
   for (const s of res.token_stats) {
+    const bought = num(s.total_buy_token_amount);
+    const sold = num(s.total_sell_token_amount);
+    const boughtShare = sold > 0 ? Math.min(1, bought / sold) : 1;
     tokens.set(s.address, {
       token: s.address,
-      symbol: s.symbol,
+      symbol: displaySymbol(s.symbol, s.address),
       name: s.name,
       realizedUsd: num(s.realized_pnl_usd),
       unrealizedUsd: num(s.unrealized_pnl_usd),
@@ -95,7 +107,8 @@ export async function fetchPnl(address: string): Promise<PnlSummary> {
       avgSellUsd: num(s.average_sell_price_usd),
       buys: s.total_buy_count,
       sells: s.total_sell_count,
-      hasCostBasis: s.total_buy_count > 0 && num(s.average_buy_price_usd) > 0,
+      boughtShare,
+      hasCostBasis: s.total_buy_count > 0 && num(s.average_buy_price_usd) > 0 && boughtShare >= MIN_BOUGHT_SHARE,
     });
   }
   return {
@@ -117,7 +130,9 @@ export interface Move {
 
 /**
  * Per-token result in the period: sell USD minus cost basis (avg buy price × amount sold).
- * Tokens with no known cost basis are skipped, so a free airdrop never shows up as a "best trade".
+ * Only the bought share of what was sold counts: tokens received for free have no cost,
+ * so pricing them at the average buy price would invent losses (or gains) that never
+ * happened. Coins that are mostly free tokens are skipped entirely.
  */
 export function movesInPeriod(trades: Trade[], pnl: PnlSummary) {
   const byToken = new Map<string, Move & { costUsd: number }>();
@@ -125,9 +140,10 @@ export function movesInPeriod(trades: Trade[], pnl: PnlSummary) {
     if (t.kind !== "sell") continue;
     const p = pnl.tokens.get(t.token);
     if (!p?.hasCostBasis) continue;
-    const cost = p.avgBuyUsd * t.amount;
+    const share = p.boughtShare;
+    const cost = p.avgBuyUsd * t.amount * share;
     const row = byToken.get(t.token) ?? { token: t.token, symbol: p.symbol, gainUsd: 0, sellUsd: 0, costUsd: 0, pct: 0 };
-    row.gainUsd += t.usd - cost;
+    row.gainUsd += t.usd * share - cost;
     row.sellUsd += t.usd;
     row.costUsd += cost;
     byToken.set(t.token, row);
@@ -152,7 +168,7 @@ export function coinActivity(trades: Trade[], pnl: PnlSummary, limit = 500): Coi
       by.get(t.token) ??
       {
         address: t.token,
-        symbol: pnl.tokens.get(t.token)?.symbol || `${t.token.slice(0, 4)}…`,
+        symbol: pnl.tokens.get(t.token)?.symbol || `${t.token.slice(0, 4)}…`, // already "fake X" when needed
         buys: 0,
         sells: 0,
         buyUsd: 0,
