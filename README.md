@@ -269,7 +269,6 @@ wallet-recap/
 │   └── Attribution.tsx             # "Data by CoinGecko API"
 ├── fixtures/                       # Real API responses saved on Day 1
 ├── scripts/verify-endpoints.sh     # Checks endpoints and saves fixtures
-├── docs/build-plan.md              # Full build plan
 └── .env.example
 ```
 
@@ -466,8 +465,6 @@ It should print nothing.
 **If time runs short, cut in this order:** dust swap, monthly comparison, trader types. The cleanup safety rules and the CoinGecko attribution are never cut.
 
 **Out of scope:** other chains, accounts and logins beyond wallet connect, tax reports, NFTs.
-
-The full plan is in [`docs/build-plan.md`](docs/build-plan.md).
 
 ---
 

@@ -45,3 +45,6 @@ next-env.d.ts
 
 # devnet test wallet (throwaway key)
 /.devnet/
+
+# private notes and plans (kept local)
+/docs/
