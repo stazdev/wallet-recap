@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usd } from "@/lib/format";
 import type { Period, Recap } from "@/lib/types";
 import { Attribution } from "./Attribution";
+import type { SharePayload } from "@/lib/share";
 import { CoinTree } from "./CoinTree";
+import { ShareSheet } from "./ShareSheet";
 import { StoryCard } from "./StoryCard";
 import { BigWord } from "./ui/BigWord";
 import { CountUp } from "./ui/CountUp";
@@ -142,6 +144,7 @@ function Story({ recap }: { recap: Recap }) {
   const total = recap.cards.length + 1; // + summary
   const [i, setI] = useState(0);
   const [coinsOpen, setCoinsOpen] = useState(false);
+  const [shareCard, setShareCard] = useState<SharePayload | null>(null);
   const dir = useRef(1);
   const stage = useRef<HTMLDivElement>(null);
   const bars = useRef<HTMLDivElement>(null);
@@ -195,13 +198,13 @@ function Story({ recap }: { recap: Recap }) {
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (coinsOpen) return;
+      if (coinsOpen || shareCard) return;
       if (e.key === "ArrowRight") go(i + 1);
       if (e.key === "ArrowLeft") go(i - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, i, coinsOpen]);
+  }, [go, i, coinsOpen, shareCard]);
 
   const openCoins = () => {
     progress.current?.pause();
@@ -212,20 +215,25 @@ function Story({ recap }: { recap: Recap }) {
     progress.current?.resume();
   };
 
-  // Share button in the header
+  // Share (header button and summary): the current card, or the headline card on the summary.
   useEffect(() => {
     const share = () => {
-      const c = recap.cards[Math.min(i, recap.cards.length - 1)];
-      const url = new URL("/api/og", window.location.origin);
-      url.searchParams.set("title", c?.title ?? "My Solana recap");
-      if (c?.value) url.searchParams.set("value", c.value);
-      if (c?.context) url.searchParams.set("context", c.context);
-      url.searchParams.set("period", recap.period === "year" ? "2026 Wrapped" : `This ${recap.period}`);
-      window.open(url, "_blank", "noopener");
+      const c = onSummary ? (recap.cards.find((k) => k.id === "net" || k.id === "quiet") ?? recap.cards[0]) : recap.cards[i];
+      if (!c) return;
+      progress.current?.pause();
+      setShareCard({
+        title: c.title,
+        value: c.value,
+        context: c.context,
+        period: recap.period === "year" ? "2026 Wrapped" : recap.period === "month" ? "Last 30 days" : "Last 7 days",
+        wallet: `${recap.address.slice(0, 4)}…${recap.address.slice(-4)}`,
+        symbol: c.token?.symbol,
+        logo: c.token?.logo,
+      });
     };
     document.addEventListener("recap:share", share);
     return () => document.removeEventListener("recap:share", share);
-  }, [i, recap]);
+  }, [i, recap, onSummary]);
 
   // Tap left third = back, elsewhere = next. Swipe horizontally. Hold to pause.
   const start = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -276,6 +284,16 @@ function Story({ recap }: { recap: Recap }) {
           address={recap.address}
           periodLabel={recap.period === "year" ? "2026 Wrapped" : recap.period === "month" ? "Last 30 days" : "Last 7 days"}
           onClose={closeCoins}
+        />
+      )}
+
+      {shareCard && (
+        <ShareSheet
+          card={shareCard}
+          onClose={() => {
+            setShareCard(null);
+            progress.current?.resume();
+          }}
         />
       )}
     </main>

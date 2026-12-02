@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { AppShell } from "@/components/AppShell";
 import { Geist, Geist_Mono } from "next/font/google";
 import { WalletProvider } from "@/components/WalletProvider";
+import { siteUrl } from "@/lib/share";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,6 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // Link previews (X, Telegram…) need absolute image URLs.
+  metadataBase: new URL(siteUrl()),
   title: "Wallet Recap",
   description: "A weekly, monthly and yearly story of your Solana wallet, plus a one-tap cleanup.",
 };
