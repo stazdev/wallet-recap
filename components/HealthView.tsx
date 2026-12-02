@@ -119,7 +119,16 @@ export function HealthView({ address }: { address: string }) {
             </div>
 
             {isOwner ? (
-              <CleanupPreview accounts={health.accounts} />
+              <CleanupPreview
+                key={attempt}
+                accounts={health.accounts}
+                onDone={() => {
+                  // Reload with fresh balances after a cleanup.
+                  setResult(null);
+                  setAttempt((n) => n + 1);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              />
             ) : (
               <div className="reveal glass-strong rounded-[var(--r-card)] p-5">
                 <p className="text-[15px]">Connect this wallet to clean it up. You&apos;ll see every step before anything happens.</p>
