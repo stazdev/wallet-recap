@@ -95,8 +95,24 @@ export function HealthView({ address }: { address: string }) {
               <Coins className="size-[18px]" strokeWidth={1.8} />
             </span>
             <span className="flex-1 leading-tight">
-              <span className="block text-[11px] text-ink-faint">Locked in old accounts</span>
-              <span className="block text-[15px] font-medium">About {sol(health.recoverableLamports)} you can get back</span>
+              {health.recoverableLamports > 0 ? (
+                <>
+                  <span className="block text-[11px] text-ink-faint">Locked in old accounts</span>
+                  <span className="block text-[15px] font-medium">About {sol(health.recoverableLamports)} you can get back</span>
+                </>
+              ) : health.counts.sweep > 0 ? (
+                <>
+                  <span className="block text-[11px] text-ink-faint">Small coins you can still sell</span>
+                  <span className="block text-[15px] font-medium">
+                    Sell {health.counts.sweep} to free about {sol(health.sweepLamports)}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="block text-[11px] text-ink-faint">Locked in old accounts</span>
+                  <span className="block text-[15px] font-medium">Nothing locked. Your wallet is tidy.</span>
+                </>
+              )}
             </span>
             <ChevronRight className="size-5 text-ink-soft" strokeWidth={1.8} />
           </button>

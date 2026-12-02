@@ -75,5 +75,8 @@ export interface WalletHealth {
   accounts: ClassifiedAccount[];
   counts: Record<Bucket, number>;
   valueUsd: Record<Bucket, number>;
+  /** SOL that cleanup can recover now (empty and dead accounts) */
   recoverableLamports: number;
+  /** SOL held by small-but-sellable coins: recoverable after selling them */
+  sweepLamports: number;
 }

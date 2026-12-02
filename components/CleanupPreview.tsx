@@ -137,7 +137,26 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
   if (receipt) return <ReceiptCard receipt={receipt} endpoint={connection.rpcEndpoint} onDone={onDone} />;
 
   if (!candidates.length) {
-    return <div className="reveal glass-strong rounded-[var(--r-card)] p-5 text-[15px]">Nothing to clean. Your wallet is already tidy.</div>;
+    // Sweep coins still have value, so we don't burn them; say how to free their SOL instead.
+    const sweep = accounts.filter((a) => a.bucket === "sweep");
+    const freed = sweep.reduce((s, a) => s + a.lamports, 0);
+    return (
+      <div className="reveal glass-strong rounded-[var(--r-card)] p-5 text-[15px] leading-snug">
+        {sweep.length ? (
+          <>
+            <p className="font-medium">Nothing to close yet.</p>
+            <p className="mt-1.5 text-ink-soft">
+              {sweep.length === 1 ? "1 coin" : `${sweep.length} coins`} ({sweep.map(label).slice(0, 3).join(", ")}
+              {sweep.length > 3 ? "…" : ""}) {sweep.length === 1 ? "is" : "are"} worth under $1 but can still be sold. Sell{" "}
+              {sweep.length === 1 ? "it" : "them"} in your wallet (swap 100% to SOL), then come back to close the empty{" "}
+              {sweep.length === 1 ? "account" : "accounts"} and get about {sol(freed)} back.
+            </p>
+          </>
+        ) : (
+          "Nothing to clean. Your wallet is already tidy."
+        )}
+      </div>
+    );
   }
 
   return (

@@ -147,7 +147,7 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 | **Trader type** | First matching rule below, otherwise "The Explorer" | [`lib/recap/traderType.ts`](lib/recap/traderType.ts) |
 | **Biggest miss** | For coins you sold this year: (current price − average sell price) × amount sold; largest wins. Needs 1.25× or more and $10k+ liquidity so a thin, spiky price can't fake it. | `biggestMiss()` |
 | **Diamond hands** | A coin you still hold, bought 90+ days ago (or before 2026), that's up at least 10% and $5 | `diamondHands()` |
-| **Locked SOL** | Sum of lamports held in Empty, Dead and Sweep token accounts | `summarize()` in [`lib/classify.ts`](lib/classify.ts) |
+| **Locked SOL** | Sum of lamports held in Empty and Dead token accounts: what cleanup can recover now. Sweep coins (under $1 but sellable) are reported separately with a "sell first" hint, since burning them would throw away value. | `summarize()` in [`lib/classify.ts`](lib/classify.ts) |
 
 **Tokens with no known cost** (airdrops, transfers in, tokens you created) are left out of best and worst move. Otherwise a free token would always look like your best trade.
 

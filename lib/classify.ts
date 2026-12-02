@@ -67,10 +67,14 @@ export function summarize(address: string, accounts: ClassifiedAccount[]): Walle
   const counts = Object.fromEntries(buckets.map((b) => [b, 0])) as Record<Bucket, number>;
   const valueUsd = Object.fromEntries(buckets.map((b) => [b, 0])) as Record<Bucket, number>;
   let recoverableLamports = 0;
+  let sweepLamports = 0;
   for (const a of accounts) {
     counts[a.bucket]++;
     valueUsd[a.bucket] += a.valueUsd;
-    if (a.bucket === "empty" || a.bucket === "dead" || a.bucket === "sweep") recoverableLamports += a.lamports;
+    // Only what cleanup can close right now. Sweep coins still have value: they need
+    // selling first, so their rent is reported separately.
+    if (a.bucket === "empty" || a.bucket === "dead") recoverableLamports += a.lamports;
+    if (a.bucket === "sweep") sweepLamports += a.lamports;
   }
-  return { address, accounts, counts, valueUsd, recoverableLamports };
+  return { address, accounts, counts, valueUsd, recoverableLamports, sweepLamports };
 }
