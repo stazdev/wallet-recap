@@ -14,10 +14,9 @@ const COIN_X = 66; // dot where a coin hangs off the trunk
 const SUB_X = 104; // dots for the bought / sold branches
 const COIN_ROW = 44;
 const SUB_ROW = 30;
-const GROUP = COIN_ROW + SUB_ROW * 2 + 12;
 const COIN_Y = COIN_ROW / 2;
-const BUY_Y = COIN_ROW + SUB_ROW / 2;
-const SELL_Y = COIN_ROW + SUB_ROW + SUB_ROW / 2;
+const groupHeight = (branches: number) => COIN_ROW + SUB_ROW * branches + 12;
+const branchY = (i: number) => COIN_ROW + SUB_ROW * i + SUB_ROW / 2;
 
 const LIME_DOT = "#cbe85a";
 const INK = "#2a2a28";
@@ -51,10 +50,17 @@ export function CoinTree({
   const [filter, setFilter] = useState<Filter>("all");
   const closing = useRef(false);
 
-  const shown = useMemo(
-    () => coins.filter((c) => (filter === "bought" ? c.buys > 0 : filter === "sold" ? c.sells > 0 : true)),
-    [coins, filter],
-  );
+  // Bought / Sold keep only coins with that side, sorted by that side's USD.
+  const shown = useMemo(() => {
+    if (filter === "bought") return coins.filter((c) => c.buys > 0).sort((a, b) => b.buyUsd - a.buyUsd);
+    if (filter === "sold") return coins.filter((c) => c.sells > 0).sort((a, b) => b.sellUsd - a.sellUsd);
+    return coins;
+  }, [coins, filter]);
+
+  const pick = (f: Filter) => {
+    setFilter((cur) => (cur === f && f !== "all" ? "all" : f));
+    scroller.current?.scrollTo({ top: 0 });
+  };
   const totals = useMemo(
     () => coins.reduce((t, c) => ({ buy: t.buy + c.buyUsd, sell: t.sell + c.sellUsd, buys: t.buys + c.buys, sells: t.sells + c.sells }), { buy: 0, sell: 0, buys: 0, sells: 0 }),
     [coins],
@@ -89,14 +95,15 @@ export function CoinTree({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-center bg-[rgb(220_220_215/0.55)] backdrop-blur-sm" onClick={close} role="dialog" aria-modal aria-label="All coins you traded">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[rgb(220_220_215/0.55)] backdrop-blur-sm" onClick={close} role="dialog" aria-modal aria-label="All coins you traded">
+      {/* Fits the screen exactly: header and footer stay put, only the tree scrolls */}
       <div
         ref={sheet}
         onClick={(e) => e.stopPropagation()}
-        className="mt-6 flex w-full max-w-[440px] flex-col overflow-hidden rounded-t-[var(--r-card)] bg-[#f4f4f1]"
+        className="flex h-[calc(100dvh-24px)] w-full max-w-[440px] flex-col overflow-hidden rounded-t-[var(--r-card)] bg-[#f4f4f1]"
       >
         {/* Header */}
-        <div className="flex items-start justify-between px-5 pt-5">
+        <div className="flex shrink-0 items-start justify-between px-5 pt-5">
           <div className="tree-head">
             <p className="text-sm text-ink-soft">{periodLabel}</p>
             <h2 className="text-[26px] font-semibold leading-tight tracking-tight">
@@ -108,24 +115,34 @@ export function CoinTree({
           </button>
         </div>
 
-        <div className="tree-head mt-4 grid grid-cols-2 gap-2 px-5">
-          <div className="tile-lime rounded-[20px] p-3">
+        <div className="tree-head mt-4 grid shrink-0 grid-cols-2 gap-2 px-5">
+          <button
+            onClick={() => pick("bought")}
+            aria-pressed={filter === "bought"}
+            className={`press rounded-[20px] p-3 text-left transition-colors ${filter === "bought" ? "tile-lime" : "glass"}`}
+          >
             <p className="text-xs text-ink-soft">Bought</p>
             <p className="text-[20px] font-semibold tracking-tight">{money(totals.buy)}</p>
             <p className="text-xs text-ink-soft">{totals.buys.toLocaleString("en-US")} buy{totals.buys === 1 ? "" : "s"}</p>
-          </div>
-          <div className="glass rounded-[20px] p-3">
-            <p className="text-xs text-ink-soft">Sold</p>
+          </button>
+          <button
+            onClick={() => pick("sold")}
+            aria-pressed={filter === "sold"}
+            className={`press rounded-[20px] p-3 text-left transition-colors ${filter === "sold" ? "bg-graphite text-white" : "glass"}`}
+          >
+            <p className={`text-xs ${filter === "sold" ? "text-white/70" : "text-ink-soft"}`}>Sold</p>
             <p className="text-[20px] font-semibold tracking-tight">{money(totals.sell)}</p>
-            <p className="text-xs text-ink-soft">{totals.sells.toLocaleString("en-US")} sell{totals.sells === 1 ? "" : "s"}</p>
-          </div>
+            <p className={`text-xs ${filter === "sold" ? "text-white/70" : "text-ink-soft"}`}>
+              {totals.sells.toLocaleString("en-US")} sell{totals.sells === 1 ? "" : "s"}
+            </p>
+          </button>
         </div>
 
-        <div className="tree-head mt-3 flex gap-1 px-5">
+        <div className="tree-head mt-3 flex shrink-0 gap-1 px-5">
           {(["all", "bought", "sold"] as Filter[]).map((f) => (
             <button
               key={f}
-              onClick={() => setFilter(f)}
+              onClick={() => pick(f)}
               className={`rounded-full px-4 py-2 text-sm font-medium transition ${filter === f ? "bg-graphite text-white" : "bg-white/70 text-ink-soft"}`}
             >
               {f === "all" ? "All" : f === "bought" ? "Bought" : "Sold"}
@@ -134,7 +151,7 @@ export function CoinTree({
         </div>
 
         {/* Tree */}
-        <div ref={scroller} className="hide-scrollbar mt-4 flex-1 overflow-y-auto px-5 pb-10">
+        <div ref={scroller} className="hide-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto px-5 pb-6">
           <div className="flex items-center gap-3">
             <span className="grid size-14 shrink-0 place-items-center rounded-[18px] bg-lime">
               <Wallet className="size-6" strokeWidth={1.8} />
@@ -144,21 +161,36 @@ export function CoinTree({
 
           <div key={filter}>
             {shown.map((c, i) => (
-              <CoinGroup key={c.address} coin={c} last={i === shown.length - 1} scroller={scroller} />
+              <CoinGroup key={c.address} coin={c} mode={filter} last={i === shown.length - 1} scroller={scroller} />
             ))}
           </div>
           {!shown.length && <p className="mt-6 text-sm text-ink-soft">No coins here for this period.</p>}
+        </div>
 
-          <div className="mt-6 flex justify-end">
-            <Attribution />
-          </div>
+        {/* Pinned footer: attribution is always visible */}
+        <div className="flex shrink-0 items-center justify-between border-t border-black/5 px-5 pt-3 pb-[max(env(safe-area-inset-bottom),14px)]">
+          <span className="text-xs text-ink-soft">
+            {shown.length} coin{shown.length === 1 ? "" : "s"}
+            {filter === "bought" ? " bought" : filter === "sold" ? " sold" : ""}
+          </span>
+          <Attribution />
         </div>
       </div>
     </div>
   );
 }
 
-function CoinGroup({ coin, last, scroller }: { coin: CoinActivity; last: boolean; scroller: RefObject<HTMLDivElement | null> }) {
+function CoinGroup({
+  coin,
+  mode,
+  last,
+  scroller,
+}: {
+  coin: CoinActivity;
+  mode: Filter;
+  last: boolean;
+  scroller: RefObject<HTMLDivElement | null>;
+}) {
   const ref = useRef<HTMLDivElement>(null);
 
   // Draw this group's branches the first time it scrolls into view.
@@ -188,16 +220,25 @@ function CoinGroup({ coin, last, scroller }: { coin: CoinActivity; last: boolean
     { scope: ref },
   );
 
-  const branches = [
-    { y: BUY_Y, label: "Bought", count: coin.buys, word: "buy", usd: coin.buyUsd, dot: LIME_DOT },
-    { y: SELL_Y, label: "Sold", count: coin.sells, word: "sell", usd: coin.sellUsd, dot: INK },
+  const all = [
+    { key: "bought", label: "Bought", count: coin.buys, word: "buy", usd: coin.buyUsd, dot: LIME_DOT },
+    { key: "sold", label: "Sold", count: coin.sells, word: "sell", usd: coin.sellUsd, dot: INK },
   ];
+  // All: both branches. Bought / Sold: only that branch.
+  const branches = all.filter((b) => mode === "all" || b.key === mode).map((b, i) => ({ ...b, y: branchY(i) }));
+  const height = groupHeight(branches.length);
+  const headline =
+    mode === "bought"
+      ? `${money(coin.buyUsd)} bought`
+      : mode === "sold"
+        ? `${money(coin.sellUsd)} sold`
+        : `${coin.buys + coin.sells} trade${coin.buys + coin.sells === 1 ? "" : "s"} · ${money(coin.volumeUsd)}`;
 
   return (
-    <div ref={ref} className="relative" style={{ height: GROUP }}>
-      <svg className="absolute left-0 top-0 overflow-visible" width={SUB_X + 8} height={GROUP} aria-hidden>
+    <div ref={ref} className="relative" style={{ height }}>
+      <svg className="absolute left-0 top-0 overflow-visible" width={SUB_X + 8} height={height} aria-hidden>
         {/* trunk: continues to the next coin unless this is the last one */}
-        <path className="tree-line" d={`M ${TRUNK_X} 0 L ${TRUNK_X} ${last ? COIN_Y - 10 : GROUP}`} stroke={INK} strokeWidth={1.5} fill="none" />
+        <path className="tree-line" d={`M ${TRUNK_X} 0 L ${TRUNK_X} ${last ? COIN_Y - 10 : height}`} stroke={INK} strokeWidth={1.5} fill="none" />
         {/* trunk → coin */}
         <path
           className="tree-line"
@@ -230,9 +271,7 @@ function CoinGroup({ coin, last, scroller }: { coin: CoinActivity; last: boolean
       <div className="tree-text absolute right-0 flex items-baseline gap-2 whitespace-nowrap" style={{ left: COIN_X + 12, top: 0, height: COIN_ROW, lineHeight: `${COIN_ROW}px` }}>
         <span className="min-w-0 truncate text-[16px] font-semibold">{coin.symbol}</span>
         <span className="shrink-0 text-ink-faint">–</span>
-        <span className="shrink-0 text-[13px] text-ink-soft">
-          {coin.buys + coin.sells} trade{coin.buys + coin.sells === 1 ? "" : "s"} · {money(coin.volumeUsd)}
-        </span>
+        <span className="shrink-0 text-[13px] text-ink-soft">{headline}</span>
       </div>
 
       {/* bought / sold rows */}
