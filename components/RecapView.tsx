@@ -9,7 +9,9 @@ import { usd } from "@/lib/format";
 import type { Period, Recap } from "@/lib/types";
 import { Attribution } from "./Attribution";
 import { StoryCard } from "./StoryCard";
+import { BigWord } from "./ui/BigWord";
 import { CountUp } from "./ui/CountUp";
+import { Illustration } from "./ui/Illustration";
 import { useReveal } from "./ui/useReveal";
 
 const CARD_MS = 6500;
@@ -67,7 +69,24 @@ function Loading({ period }: { period: Period }) {
   useReveal(root);
 
   return (
-    <main ref={root} className="flex flex-1 flex-col justify-end pb-4">
+    <main ref={root} className="flex flex-1 flex-col pb-4">
+      <BigWord>{period === "year" ? "2026" : period === "month" ? "MONTH" : "WEEK"}</BigWord>
+
+      {/* Animated chart so the top of the screen isn't empty while we wait */}
+      <section className="reveal glass tile mb-3 flex min-h-[200px] flex-1 flex-col p-5">
+        <div className="flex items-center justify-between">
+          <span className="rounded-full bg-white/70 px-3 py-1 text-xs text-ink-soft">
+            {period === "year" ? "2026 Wrapped" : period === "month" ? "Last 30 days" : "Last 7 days"}
+          </span>
+          <span className="flex items-center gap-1.5 text-xs text-ink-soft">
+            <span className="size-2 animate-pulse rounded-full bg-lime-deep" /> Live from CoinGecko
+          </span>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center pt-3">
+          <Illustration kind="loading" className="h-full max-h-[220px] w-full" />
+        </div>
+      </section>
+
       <section className="reveal glass-strong rounded-[var(--r-card)] p-6">
         <p className="text-sm text-ink-soft">One moment</p>
         <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight">

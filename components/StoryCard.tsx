@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowUpRight, BarChart3, Coins, Sparkles, Trophy, UserR
 import type { RecapCard } from "@/lib/types";
 import { Attribution } from "./Attribution";
 import { CountUp } from "./ui/CountUp";
+import { Illustration, type IllustrationKind } from "./ui/Illustration";
 
 const ICONS: Record<string, typeof Coins> = {
   net: Coins,
@@ -13,6 +14,9 @@ const ICONS: Record<string, typeof Coins> = {
   type: UserRound,
   quiet: Sparkles,
 };
+
+const ILLUSTRATED = new Set<IllustrationKind>(["net", "best", "worst", "numbers", "type", "quiet"]);
+const illustrationFor = (id: string): IllustrationKind => (ILLUSTRATED.has(id as IllustrationKind) ? (id as IllustrationKind) : "numbers");
 
 /** Number colour from its sign: gains green, losses red, everything else ink. */
 function tone(value?: string) {
@@ -47,7 +51,12 @@ export function StoryCard({ card, index, total }: { card: RecapCard; index: numb
         </span>
       </div>
 
-      <div className="mt-auto">
+      {/* Illustration fills the space between the top row and the text */}
+      <div className="story-bit flex min-h-0 flex-1 items-center justify-center py-4">
+        <Illustration kind={illustrationFor(card.id)} className="h-full max-h-[240px] w-full" />
+      </div>
+
+      <div>
         <h2 className="story-bit text-[22px] font-medium leading-tight text-ink-soft">{card.title}</h2>
         {card.value && (
           <p className={`story-bit mt-3 text-[clamp(44px,14vw,64px)] font-semibold leading-[0.95] tracking-tight ${tone(card.value)}`}>
