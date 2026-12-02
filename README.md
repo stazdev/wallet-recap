@@ -6,7 +6,7 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko API)**, **Analy
 
 | | |
 |---|---|
-| **Live app** | _TODO: Vercel URL_ |
+| **Live app** | https://wallet-recap.vercel.app |
 | **Demo video** | _TODO: link (under 3 minutes)_ |
 | **Demo wallet** | `DLw4jXF2bdjJ7y3da8W64NhddYSx2SZmB4xtEwwQzBtQ` |
 | **Data** | [CoinGecko API](https://www.coingecko.com/en/api) |
@@ -447,9 +447,14 @@ The public devnet faucet no longer works from scripts, so on the first run it pr
 
 ## Deploying
 
-1. Push to GitHub and import the repo in Vercel.
-2. Add the environment variables above in the Vercel project settings.
+Live at **https://wallet-recap.vercel.app**, linked to this GitHub repo: every push to `main` deploys automatically.
+
+1. Push to GitHub and import the repo in Vercel (or `npx vercel link`).
+2. Add the environment variables above in the Vercel project settings. Mark server secrets as sensitive.
 3. Deploy with `NEXT_PUBLIC_DEMO_WALLET=DLw4jXF2bdjJ7y3da8W64NhddYSx2SZmB4xtEwwQzBtQ` and open its week and Wrapped recaps once so judges get cached results.
+4. Lock the browser RPC key (`NEXT_PUBLIC_SOLANA_RPC_URL`) to your production domain in the RPC provider's dashboard. Locally, use an unrestricted key for that variable, since providers don't accept `localhost`.
+
+`.vercelignore` keeps `.env*`, the devnet test key, local docs and fixtures out of CLI uploads.
 
 **Why this demo wallet:** a real trader with 21 coins this year (all with logos, no same-name copycats), real buys and sells, both wins and losses (+$48k for the year, best trade +53%), and its Wrapped loads in about 4 seconds.
 
