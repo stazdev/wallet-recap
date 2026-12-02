@@ -1,15 +1,15 @@
 import "server-only";
 import { pct, usd } from "../format";
-import { periodWindow } from "../periods";
+import { periodWindow, previousWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
 import { deadCoins, fetchHoldings, fetchSnapshots, holdingMoves } from "./insights";
 import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
 
 /**
- * Weekly (and monthly) recap, 4–6 cards:
- * net result · what changed (or a quiet-week card) · coins you traded · best move ·
- * worst move · coins that are already dead (with a cleanup button).
- * Still to do for monthly: activity vs last month, most traded coin.
+ * Weekly (and monthly) recap, 4–8 cards:
+ * net result · what changed (or a quiet-period card) · [monthly: activity vs last month ·
+ * most traded coin] · coins you traded · best move · worst move · coins that are already
+ * dead (with a cleanup button).
  */
 export async function buildWeekly(address: string): Promise<Recap> {
   return buildShortRecap(address, "week");
@@ -33,7 +33,14 @@ export async function buildShortRecap(address: string, period: "week" | "month")
   const days = period === "week" ? 7 : 30;
   const label = period;
   const { from, to } = periodWindow(period);
-  const [{ trades, truncated }, pnl, holdings] = await Promise.all([fetchTrades(address, from, to), fetchPnl(address), fetchHoldings(address)]);
+  const prev = previousWindow(from, to);
+  const [{ trades, truncated }, pnl, holdings, before] = await Promise.all([
+    fetchTrades(address, from, to),
+    fetchPnl(address),
+    fetchHoldings(address),
+    // Monthly compares with the 30 days before; that window is closed, so it caches.
+    period === "month" ? fetchTrades(address, prev.from, prev.to) : Promise.resolve(null),
+  ]);
   const t = totals(trades);
   const moves = movesInPeriod(trades, pnl);
   const coins = coinActivity(trades, pnl);
@@ -83,6 +90,36 @@ export async function buildShortRecap(address: string, period: "week" | "month")
         value: `${top.symbol} ${pct(top.changePct)}`,
         context: `Your ${top.symbol} is worth ${usd(top.valueUsd)}, ${usd(top.changeUsd, { sign: true })} this ${label}${second ? `. ${second.symbol} ${pct(second.changePct)}` : ""}.`,
         token: { address: top.address, symbol: top.symbol, logo: snaps.get(top.address)?.logo },
+      });
+    }
+  }
+
+  if (period === "month" && before && !quiet) {
+    // Activity vs the 30 days before
+    const prevT = totals(before.trades);
+    const change = prevT.trades ? ((t.trades - prevT.trades) / prevT.trades) * 100 : null;
+    cards.push({
+      id: "activity",
+      title: "Activity vs last month",
+      value: change === null ? `${t.trades} trades` : `${pct(change)}`,
+      context:
+        change === null
+          ? `${t.trades} trades across ${t.tokensTouched} coins. You didn't trade at all the month before.`
+          : `${t.trades} trades across ${t.tokensTouched} coins, vs ${prevT.trades} trades across ${prevT.tokensTouched} coins the month before. ${
+              change > 15 ? "Busier than usual." : change < -15 ? "A calmer month." : "About the same pace."
+            }`,
+    });
+
+    // Most traded coin (coins are sorted by volume)
+    const top = coins[0];
+    if (top && coins.length > 1) {
+      const share = t.volumeUsd ? (top.volumeUsd / t.volumeUsd) * 100 : 0;
+      cards.push({
+        id: "most",
+        title: "Most traded coin",
+        value: top.symbol,
+        context: `${top.buys + top.sells} trades and ${usd(top.volumeUsd)} traded, ${Math.round(share)}% of everything you traded this month.`,
+        token: { address: top.address, symbol: top.symbol, logo: top.logo },
       });
     }
   }

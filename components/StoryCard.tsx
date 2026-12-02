@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  Activity,
   ArrowDownRight,
   ArrowUpDown,
   ArrowUpRight,
   BarChart3,
   ChevronRight,
   Coins,
+  Crown,
   Gem,
   Ghost,
   Lock,
@@ -41,11 +43,15 @@ const ICONS: Record<string, typeof Coins> = {
   diamond: Gem,
   graveyard: Ghost,
   locked: Lock,
+  activity: Activity,
+  most: Crown,
 };
 
 const ILLUSTRATED = new Set<IllustrationKind>(["net", "best", "worst", "numbers", "type", "quiet", "miss", "diamond", "graveyard", "locked"]);
 function illustrationFor(card: RecapCard): IllustrationKind {
   if (card.id === "dead") return "graveyard";
+  if (card.id === "most") return "net";
+  if (card.id === "activity") return "numbers";
   if (card.id === "changed") return /\s-/.test(card.value ?? "") ? "worst" : "best";
   return ILLUSTRATED.has(card.id as IllustrationKind) ? (card.id as IllustrationKind) : "numbers";
 }
@@ -161,7 +167,7 @@ function CardText({ card }: { card: RecapCard }) {
         <h2 className="story-bit text-[22px] font-medium leading-tight text-ink-soft">{card.title}</h2>
         {card.value && (
           <p className={`story-bit mt-3 text-[clamp(44px,14vw,64px)] font-semibold leading-[0.95] tracking-tight ${tone(card.value)}`}>
-            {/\d/.test(card.value) && card.id !== "type" ? <CountUp value={card.value} /> : card.value}
+            {/\d/.test(card.value) && card.id !== "type" && card.id !== "most" ? <CountUp value={card.value} /> : card.value}
           </p>
         )}
         {card.context && <p className="story-bit mt-4 text-[17px] leading-snug text-ink">{card.context}</p>}

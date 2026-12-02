@@ -71,7 +71,7 @@ _TODO: add 2–4 screenshots or GIFs._
 | CoinGecko wallet endpoints on Solana (PnL, trades, balances) | ✅ Verified with real calls, fixtures saved |
 | CoinGecko client (cache, retries, concurrency limit) | ✅ Done, tested live |
 | Weekly recap | ✅ Net result (sells + holdings), what changed, coins you traded, best/worst move, already-dead coins with cleanup button, quiet-week card |
-| Monthly recap | 🟡 Same cards as weekly over 30 days; activity vs last month and most traded coin to do |
+| Monthly recap | ✅ Weekly cards over 30 days, plus activity vs last month and most traded coin |
 | 2026 Wrapped | ✅ Year in numbers, net result, coins, best/worst trade, biggest miss, diamond hands, graveyard, locked SOL with cleanup button, trader type |
 | Wallet health classification | ✅ Rules working on real wallets |
 | Cleanup transactions (close, burn + close) | ✅ Sign-and-send flow in the app; cleanup code tested end to end on devnet (`npm run test:cleanup`); not yet tried on a mainnet junk wallet |
@@ -137,6 +137,8 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 |---|---|---|
 | **Week / month net result** | What you made or lost on sells (vs what you paid) **plus** how the coins you still hold moved in price over the period. Plain "sold minus bought" would count every buy as a loss. Shown with `~` because it's an estimate. | [`lib/recap/weekly.ts`](lib/recap/weekly.ts) |
 | **What changed** | Your biggest holdings' price change over the period, from daily candles of each coin's main pool | `holdingMoves()` in [`lib/recap/insights.ts`](lib/recap/insights.ts) |
+| **Activity vs last month** | Trades and coins in the last 30 days vs the 30 days before (that earlier window is cached) | [`lib/recap/weekly.ts`](lib/recap/weekly.ts) |
+| **Most traded coin** | The coin with the most USD traded in the month, and its share of all your volume | `coinActivity()` |
 | **Already dead / graveyard** | Coins you traded in the period that now have no price or under $1,000 of liquidity. Well-known coins never count. | `deadCoins()` |
 | **Best / worst move** | For each token sold in the period: sell value − (average buy price × amount sold), counting only the share of sold tokens you actually bought. Average buy price comes from the PnL endpoint. | `movesInPeriod()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
 | **Year net result** | Realized + unrealized profit/loss totals from the PnL endpoint | [`lib/recap/yearly.ts`](lib/recap/yearly.ts) |
@@ -373,8 +375,8 @@ Hackathon access allows **500,000 calls and 500 requests per minute until Dec 31
 |---|---|
 | Token info (GT Score, authorities) | 24 hours |
 | Wallet PnL | 10 minutes |
-| Trades for a past, closed window | Forever (it can't change) |
-| Trades for the current window | 5 minutes |
+| Trades for a past, closed window | 7 days (it can't change; the limit keeps Redis small) |
+| Trades for the current window | 10 minutes (window ends are rounded down to 10 minutes so repeat views share the cache) |
 | Balances | 60 seconds |
 | Prices | 60 seconds |
 
