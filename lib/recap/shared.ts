@@ -2,6 +2,7 @@ import "server-only";
 import pLimit from "p-limit";
 import { getWalletPnl, getWalletTrades, num, type TradeAttributes } from "../coingecko";
 import { splitWindows } from "../periods";
+import type { CoinActivity } from "../types";
 
 export interface Trade {
   at: Date;
@@ -141,6 +142,21 @@ export function movesInPeriod(trades: Trade[], pnl: PnlSummary) {
     worst: last && last.gainUsd < 0 ? last : undefined,
     all: moves,
   };
+}
+
+/** Per-coin activity in the period, most traded (by USD volume) first. */
+export function coinActivity(trades: Trade[], pnl: PnlSummary, limit = 8): CoinActivity[] {
+  const by = new Map<string, CoinActivity>();
+  for (const t of trades) {
+    const row =
+      by.get(t.token) ??
+      { address: t.token, symbol: pnl.tokens.get(t.token)?.symbol || `${t.token.slice(0, 4)}…`, buys: 0, sells: 0, volumeUsd: 0 };
+    if (t.kind === "buy") row.buys++;
+    else row.sells++;
+    row.volumeUsd += t.usd;
+    by.set(t.token, row);
+  }
+  return [...by.values()].sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, limit);
 }
 
 export function totals(trades: Trade[]) {

@@ -26,9 +26,19 @@ export interface Recap {
     volumeUsd: number;
   };
   traderType?: string;
+  /** Coins traded in the period, most volume first (for the "Coins you traded" card) */
+  coins: CoinActivity[];
   /** True when the wallet trades so much that some trades weren't fetched; numbers are partial */
   truncated: boolean;
   generatedAt: string;
+}
+
+export interface CoinActivity {
+  address: string;
+  symbol: string;
+  buys: number;
+  sells: number;
+  volumeUsd: number;
 }
 
 export type Bucket = "keep" | "sweep" | "dead" | "empty" | "cant_touch";

@@ -3,25 +3,19 @@
 import { useGSAP } from "@gsap/react";
 import { useWallet } from "@solana/wallet-adapter-react";
 import gsap from "gsap";
-import { BrushCleaning, HeartPulse, House, LayoutGrid } from "lucide-react";
+import { HeartPulse, House, LayoutGrid } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useRef } from "react";
 import { parseRoute } from "@/lib/route";
-
-/** Events shared with HealthView so the cleanup tab works on and off the health page. */
-export const CLEANUP_SCROLL = "recap:scroll-cleanup";
-export const CLEANUP_VISIBLE = "recap:cleanup-visible";
 
 /** Floating bottom dock, like the reference: round frosted buttons, active one dark. */
 export function Dock() {
-  const router = useRouter();
   const pathname = usePathname();
   const { screen, address: routeAddress } = parseRoute(pathname);
   const { publicKey } = useWallet();
   const address = routeAddress ?? publicKey?.toBase58();
   const ref = useRef<HTMLElement>(null);
-  const [cleanupInView, setCleanupInView] = useState(false);
 
   useGSAP(
     () => {
@@ -34,24 +28,10 @@ export function Dock() {
     { scope: ref },
   );
 
-  // HealthView reports whether the cleanup section is on screen.
-  useEffect(() => {
-    const onVisible = (e: Event) => setCleanupInView((e as CustomEvent<boolean>).detail);
-    document.addEventListener(CLEANUP_VISIBLE, onVisible);
-    return () => document.removeEventListener(CLEANUP_VISIBLE, onVisible);
-  }, []);
-  const onCleanup = screen === "health" && cleanupInView;
-
-  const openCleanup = () => {
-    if (!address) return;
-    if (screen === "health") document.dispatchEvent(new CustomEvent(CLEANUP_SCROLL));
-    else router.push(`/health/${address}#cleanup`);
-  };
-
   const links = [
     { key: "home", href: "/", icon: House, label: "Home", active: screen === "home", disabled: false },
     { key: "recap", href: address ? `/recap/${address}` : "/", icon: LayoutGrid, label: "Recap", active: screen === "recap", disabled: !address },
-    { key: "health", href: address ? `/health/${address}` : "/", icon: HeartPulse, label: "Wallet health", active: screen === "health" && !onCleanup, disabled: !address },
+    { key: "health", href: address ? `/health/${address}` : "/", icon: HeartPulse, label: "Wallet health", active: screen === "health", disabled: !address },
   ];
   const itemClass = (disabled: boolean) => `dock-item icon-btn size-[52px] ${disabled ? "pointer-events-none opacity-40" : ""}`;
 
@@ -63,16 +43,6 @@ export function Dock() {
             <Icon className="size-5" strokeWidth={1.8} />
           </Link>
         ))}
-        <button
-          type="button"
-          onClick={openCleanup}
-          disabled={!address}
-          aria-label="Cleanup"
-          data-active={onCleanup}
-          className={itemClass(!address)}
-        >
-          <BrushCleaning className="size-5" strokeWidth={1.8} />
-        </button>
       </div>
     </nav>
   );

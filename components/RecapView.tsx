@@ -254,7 +254,7 @@ function Story({ recap }: { recap: Recap }) {
         {onSummary ? (
           <Summary recap={recap} onReplay={() => go(0)} />
         ) : (
-          <StoryCard key={i} card={recap.cards[i]} index={i} total={recap.cards.length} />
+          <StoryCard key={i} card={recap.cards[i]} index={i} total={recap.cards.length} coins={recap.coins} />
         )}
       </div>
     </main>

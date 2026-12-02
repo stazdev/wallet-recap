@@ -2,7 +2,7 @@ import "server-only";
 import { usd } from "../format";
 import { periodWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
-import { fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
+import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
 import { traderType } from "./traderType";
 import { moveCard } from "./weekly";
 
@@ -48,6 +48,14 @@ export async function buildYearly(address: string, onProgress?: (done: number, t
       context: `${usd(pnl.realizedUsd, { sign: true })} from tokens you sold, ${usd(pnl.unrealizedUsd, { sign: true })} on tokens you still hold`,
     },
   ];
+  const coins = coinActivity(trades, pnl);
+  if (coins.length)
+    cards.push({
+      id: "coins",
+      title: "Coins you traded",
+      value: `${t.tokensTouched} coin${t.tokensTouched === 1 ? "" : "s"}`,
+      context: `${t.tokensTouched > coins.length ? `Your top ${coins.length} of ${t.tokensTouched}` : "Every coin you touched"} this year`,
+    });
   if (moves.best) cards.push(moveCard("best", "Best trade of the year", moves.best));
   if (moves.worst) cards.push(moveCard("worst", "Worst trade of the year", moves.worst));
   cards.push({ id: "type", title: "Your trader type", value: type.label, context: type.blurb });
@@ -61,6 +69,7 @@ export async function buildYearly(address: string, onProgress?: (done: number, t
     cards,
     totals: { netUsd: net, trades: t.trades, tokensTouched: t.tokensTouched, volumeUsd: t.volumeUsd },
     traderType: type.label,
+    coins,
     truncated,
     generatedAt: new Date().toISOString(),
   };

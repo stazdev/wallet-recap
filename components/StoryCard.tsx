@@ -1,13 +1,15 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, BarChart3, Coins, Sparkles, Trophy, UserRound } from "lucide-react";
-import type { RecapCard } from "@/lib/types";
+import { ArrowDownRight, ArrowUpRight, BarChart3, Coins, Network, Sparkles, Trophy, UserRound } from "lucide-react";
+import type { CoinActivity, RecapCard } from "@/lib/types";
 import { Attribution } from "./Attribution";
+import { CoinFan } from "./ui/CoinFan";
 import { CountUp } from "./ui/CountUp";
 import { Illustration, type IllustrationKind } from "./ui/Illustration";
 
 const ICONS: Record<string, typeof Coins> = {
   net: Coins,
+  coins: Network,
   numbers: BarChart3,
   best: ArrowUpRight,
   worst: ArrowDownRight,
@@ -27,7 +29,17 @@ function tone(value?: string) {
 }
 
 /** One full-height frosted story card. Children carry `.story-bit` for GSAP staggering. */
-export function StoryCard({ card, index, total }: { card: RecapCard; index: number; total: number }) {
+export function StoryCard({
+  card,
+  index,
+  total,
+  coins = [],
+}: {
+  card: RecapCard;
+  index: number;
+  total: number;
+  coins?: CoinActivity[];
+}) {
   const Icon = ICONS[card.id] ?? Trophy;
   const lime = card.id === "type";
 
@@ -51,11 +63,48 @@ export function StoryCard({ card, index, total }: { card: RecapCard; index: numb
         </span>
       </div>
 
-      {/* Illustration fills the space between the top row and the text */}
-      <div className="story-bit flex min-h-0 flex-1 items-center justify-center py-4">
-        <Illustration kind={illustrationFor(card.id)} className="h-full max-h-[240px] w-full" />
-      </div>
+      {card.id === "coins" && coins.length ? (
+        <CoinsBody card={card} coins={coins} />
+      ) : (
+        <>
+          {/* Illustration fills the space between the top row and the text */}
+          <div className="story-bit flex min-h-0 flex-1 items-center justify-center py-4">
+            <Illustration kind={illustrationFor(card.id)} className="h-full max-h-[240px] w-full" />
+          </div>
+          <CardText card={card} />
+        </>
+      )}
 
+      <div className="story-bit mt-8 flex items-center justify-between text-ink-soft">
+        <span className="text-xs">Tap to continue</span>
+        <Attribution />
+      </div>
+    </article>
+  );
+}
+
+/** "Coins you traded": title on top, hub-and-spoke infographic in the middle. */
+function CoinsBody({ card, coins }: { card: RecapCard; coins: CoinActivity[] }) {
+  return (
+    <>
+      <div className="mt-5">
+        <h2 className="story-bit text-[22px] font-medium leading-tight text-ink-soft">{card.title}</h2>
+        {card.value && (
+          <p className="story-bit mt-2 text-[40px] font-semibold leading-none tracking-tight">
+            <CountUp value={card.value} />
+          </p>
+        )}
+      </div>
+      <div className="flex min-h-0 flex-1 items-center py-5">
+        <CoinFan coins={coins} />
+      </div>
+      {card.context && <p className="story-bit text-[15px] leading-snug text-ink-soft">{card.context}</p>}
+    </>
+  );
+}
+
+function CardText({ card }: { card: RecapCard }) {
+  return (
       <div>
         <h2 className="story-bit text-[22px] font-medium leading-tight text-ink-soft">{card.title}</h2>
         {card.value && (
@@ -73,11 +122,5 @@ export function StoryCard({ card, index, total }: { card: RecapCard; index: numb
           </span>
         )}
       </div>
-
-      <div className="story-bit mt-8 flex items-center justify-between text-ink-soft">
-        <span className="text-xs">Tap to continue</span>
-        <Attribution />
-      </div>
-    </article>
   );
 }

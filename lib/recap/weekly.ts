@@ -2,7 +2,7 @@ import "server-only";
 import { pct, usd } from "../format";
 import { periodWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
-import { fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
+import { coinActivity, fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
 
 /**
  * Weekly recap (3–5 cards). Day 2 work:
@@ -38,6 +38,14 @@ export async function buildShortRecap(address: string, period: "week" | "month")
       context: `${t.trades} trades across ${t.tokensTouched} tokens`,
     },
   ];
+  const coins = coinActivity(trades, pnl);
+  if (coins.length)
+    cards.push({
+      id: "coins",
+      title: "Coins you traded",
+      value: `${t.tokensTouched} coin${t.tokensTouched === 1 ? "" : "s"}`,
+      context: `${t.tokensTouched > coins.length ? `Your top ${coins.length} of ${t.tokensTouched}` : "Every coin you touched"} this ${label}`,
+    });
   if (moves.best) cards.push(moveCard("best", "Best move", moves.best));
   if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst));
   if (trades.length === 0)
@@ -51,6 +59,7 @@ export async function buildShortRecap(address: string, period: "week" | "month")
     currency: "usd",
     cards,
     totals: { netUsd: t.cashFlowUsd, trades: t.trades, tokensTouched: t.tokensTouched, volumeUsd: t.volumeUsd },
+    coins,
     truncated,
     generatedAt: new Date().toISOString(),
   };

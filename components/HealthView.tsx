@@ -9,7 +9,6 @@ import { sol } from "@/lib/format";
 import type { WalletHealth } from "@/lib/types";
 import { Attribution } from "./Attribution";
 import { CleanupPreview } from "./CleanupPreview";
-import { CLEANUP_SCROLL, CLEANUP_VISIBLE } from "./Dock";
 import { HealthBuckets } from "./HealthBuckets";
 import { BigWord } from "./ui/BigWord";
 import { useReveal } from "./ui/useReveal";
@@ -39,7 +38,8 @@ export function HealthView({ address }: { address: string }) {
   const health = result?.health;
   const isOwner = publicKey?.toBase58() === address;
 
-  // Cleanup tab in the dock: scroll to the section, waiting for it if the data is still loading.
+  // Scroll to the cleanup section (from the locked-SOL pill, or a #cleanup link),
+  // waiting for it if the data is still loading.
   const wantsCleanup = useRef(false);
   const scrollToCleanup = () => {
     const el = document.getElementById("cleanup");
@@ -53,9 +53,6 @@ export function HealthView({ address }: { address: string }) {
 
   useEffect(() => {
     if (window.location.hash === "#cleanup") wantsCleanup.current = true;
-    const onScroll = () => scrollToCleanup();
-    document.addEventListener(CLEANUP_SCROLL, onScroll);
-    return () => document.removeEventListener(CLEANUP_SCROLL, onScroll);
   }, []);
 
   useEffect(() => {
@@ -65,20 +62,6 @@ export function HealthView({ address }: { address: string }) {
       const t = setTimeout(scrollToCleanup, 150); // after the entrance animation starts
       return () => clearTimeout(t);
     }
-  }, [health]);
-
-  // Tell the dock when the cleanup section is on screen, so its tab lights up.
-  useEffect(() => {
-    const el = document.getElementById("cleanup");
-    if (!el) return;
-    const io = new IntersectionObserver(([entry]) =>
-      document.dispatchEvent(new CustomEvent(CLEANUP_VISIBLE, { detail: entry.isIntersecting })),
-    { rootMargin: "0px 0px -45% 0px" });
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      document.dispatchEvent(new CustomEvent(CLEANUP_VISIBLE, { detail: false }));
-    };
   }, [health]);
 
   return (

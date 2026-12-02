@@ -139,6 +139,7 @@ All calls go through [`lib/coingecko.ts`](lib/coingecko.ts), which is server-onl
 | **Period net result** | Money in from sells minus money out on buys during the period (from trades). Holdings value change will be added. Shown with `~` because it's an estimate. | `totals()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
 | **Best / worst move** | For each token sold in the period: sell value − (average buy price × amount sold). Average buy price comes from the PnL endpoint. | `movesInPeriod()` |
 | **Year net result** | Realized + unrealized profit/loss totals from the PnL endpoint | [`lib/recap/yearly.ts`](lib/recap/yearly.ts) |
+| **Coins you traded** | Per coin in the period: number of buys and sells, and USD volume; top 8 by volume | `coinActivity()` in [`lib/recap/shared.ts`](lib/recap/shared.ts) |
 | **Year in numbers** | Trade count, distinct tokens, total buy + sell volume for 2026 | `totals()` |
 | **Trader type** | First matching rule below, otherwise "The Explorer" | [`lib/recap/traderType.ts`](lib/recap/traderType.ts) |
 | **Biggest miss** _(to do)_ | For tokens you sold: (current price − average sell price) × amount sold; largest wins | — |
@@ -200,7 +201,8 @@ Flat and soft: a warm-gray background, frosted tiles with large rounded corners,
 
 - **Big title:** a giant faded word at the top of the home and health screens ("RECAP", "HEALTH"), letters rising in on load.
 - **Motion (GSAP):** staggered entrances, numbers that count up, story cards that slide in with a light sweep, a progress bar that auto-advances (hold to pause, swipe or tap to move), a dock that pops in.
-- **Dock:** Home, Recap, Health and Cleanup. Cleanup opens the health screen and scrolls to the cleanup section once it has loaded.
+- **Dock:** Home, Recap and Health.
+- **Coins you traded:** an animated hub-and-spoke infographic. Your wallet is the hub; a curved line draws out to each of your top 8 coins for the period, with buys, sells and volume.
 - **Tokens:** colours, radii and surfaces live in `app/globals.css` (`.glass`, `.glass-strong`, `.tile-lime`, `.icon-btn`, `.btn-dark`).
 - Respects reduced motion.
 
