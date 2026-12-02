@@ -147,6 +147,17 @@ body {
   color: transparent;
 }
 
+/* Warning popup for fake coins */
+.fake-pop {
+  animation: fake-pop 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes fake-pop {
+  from {
+    opacity: 0;
+    margin-top: 6px;
+  }
+}
+
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }

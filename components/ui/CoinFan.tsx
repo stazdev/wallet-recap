@@ -6,6 +6,7 @@ import { Wallet } from "lucide-react";
 import { useRef } from "react";
 import { coinAddress, isDuplicate } from "@/lib/coins";
 import type { CoinActivity } from "@/lib/types";
+import { CoinName } from "./CoinName";
 import { TokenLogo } from "./TokenLogo";
 
 const ROW = 40; // px per coin row
@@ -87,7 +88,7 @@ export function CoinFan({ coins, dupes }: { coins: CoinActivity[]; dupes?: Set<s
           <li key={c.address} className="fan-row flex items-center gap-1.5 whitespace-nowrap" style={{ height: ROW }}>
             <TokenLogo src={c.logo} symbol={c.symbol} size={22} />
             <span className="flex max-w-[34%] shrink-0 flex-col leading-tight">
-              <span className="truncate text-[15px] font-semibold">{c.symbol}</span>
+              <CoinName symbol={c.symbol} className="text-[15px] font-semibold" />
               {dupes && isDuplicate(dupes, c.symbol) && (
                 <span className="truncate font-mono text-[10px] text-ink-faint">{coinAddress(c.address)}</span>
               )}

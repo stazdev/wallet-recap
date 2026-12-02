@@ -7,6 +7,7 @@ import { duplicateSymbols } from "@/lib/coins";
 import { CoinFan } from "./ui/CoinFan";
 import { CountUp } from "./ui/CountUp";
 import { Illustration, type IllustrationKind } from "./ui/Illustration";
+import { CoinName } from "./ui/CoinName";
 import { TokenLogo } from "./ui/TokenLogo";
 
 const ICONS: Record<string, typeof Coins> = {
@@ -140,7 +141,7 @@ function CardText({ card }: { card: RecapCard }) {
         {card.token?.symbol && (
           <span className="story-bit mt-5 inline-flex items-center gap-2 rounded-full bg-white/70 py-1.5 pl-1.5 pr-4 text-sm font-medium">
             <TokenLogo src={card.token.logo} symbol={card.token.symbol} size={28} />
-            {card.token.symbol}
+            <CoinName symbol={card.token.symbol} />
           </span>
         )}
       </div>

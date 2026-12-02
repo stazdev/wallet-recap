@@ -8,6 +8,7 @@ import { shortAddress } from "@/lib/address";
 import type { CoinActivity } from "@/lib/types";
 import { coinAddress, duplicateSymbols, isDuplicate } from "@/lib/coins";
 import { Attribution } from "./Attribution";
+import { CoinName } from "./ui/CoinName";
 import { TokenLogo } from "./ui/TokenLogo";
 
 /* Geometry of one coin group (px). Everything is drawn from these, no measuring. */
@@ -283,7 +284,7 @@ function CoinGroup({
       <div className="tree-text absolute right-0 flex items-center gap-2 whitespace-nowrap" style={{ left: COIN_X + 10, top: 0, height: COIN_ROW }}>
         <TokenLogo src={coin.logo} symbol={coin.symbol} size={26} />
         <span className="flex min-w-0 flex-col leading-tight">
-          <span className="truncate text-[16px] font-semibold">{coin.symbol}</span>
+          <CoinName symbol={coin.symbol} className="text-[16px] font-semibold" />
           {showAddress && (
             // Same name as another coin: show which one, linked to Solscan.
             <a
