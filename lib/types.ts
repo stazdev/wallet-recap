@@ -38,6 +38,8 @@ export interface CoinActivity {
   symbol: string;
   buys: number;
   sells: number;
+  buyUsd: number;
+  sellUsd: number;
   volumeUsd: number;
 }
 

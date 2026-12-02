@@ -202,7 +202,7 @@ Flat and soft: a warm-gray background, frosted tiles with large rounded corners,
 - **Big title:** a giant faded word at the top of the home and health screens ("RECAP", "HEALTH"), letters rising in on load.
 - **Motion (GSAP):** staggered entrances, numbers that count up, story cards that slide in with a light sweep, a progress bar that auto-advances (hold to pause, swipe or tap to move), a dock that pops in.
 - **Dock:** Home, Recap and Health.
-- **Coins you traded:** an animated hub-and-spoke infographic. Your wallet is the hub; a curved line draws out to each of your top 8 coins for the period, with buys, sells and volume.
+- **Coins you traded:** an animated hub-and-spoke infographic. Your wallet is the hub; a curved line draws out to each of your top 8 coins for the period. Tap it (or **See all**) to open the full tree: every coin traded in the period, each branching into **Bought** and **Sold** with counts and amounts, filterable by All / Bought / Sold. Branches draw in as you scroll.
 - **Tokens:** colours, radii and surfaces live in `app/globals.css` (`.glass`, `.glass-strong`, `.tile-lime`, `.icon-btn`, `.btn-dark`).
 - Respects reduced motion.
 

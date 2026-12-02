@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, BarChart3, Coins, Network, Sparkles, Trophy, UserRound } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, BarChart3, ChevronRight, Coins, Network, Sparkles, Trophy, UserRound } from "lucide-react";
 import type { CoinActivity, RecapCard } from "@/lib/types";
 import { Attribution } from "./Attribution";
 import { CoinFan } from "./ui/CoinFan";
@@ -34,11 +34,13 @@ export function StoryCard({
   index,
   total,
   coins = [],
+  onOpenCoins,
 }: {
   card: RecapCard;
   index: number;
   total: number;
   coins?: CoinActivity[];
+  onOpenCoins?: () => void;
 }) {
   const Icon = ICONS[card.id] ?? Trophy;
   const lime = card.id === "type";
@@ -64,7 +66,7 @@ export function StoryCard({
       </div>
 
       {card.id === "coins" && coins.length ? (
-        <CoinsBody card={card} coins={coins} />
+        <CoinsBody card={card} coins={coins} onOpen={onOpenCoins} />
       ) : (
         <>
           {/* Illustration fills the space between the top row and the text */}
@@ -84,7 +86,9 @@ export function StoryCard({
 }
 
 /** "Coins you traded": title on top, hub-and-spoke infographic in the middle. */
-function CoinsBody({ card, coins }: { card: RecapCard; coins: CoinActivity[] }) {
+function CoinsBody({ card, coins, onOpen }: { card: RecapCard; coins: CoinActivity[]; onOpen?: () => void }) {
+  // Pointer events stop here so opening the tree doesn't also skip to the next card.
+  const stop = (e: React.PointerEvent) => e.stopPropagation();
   return (
     <>
       <div className="mt-5">
@@ -95,10 +99,28 @@ function CoinsBody({ card, coins }: { card: RecapCard; coins: CoinActivity[] }) 
           </p>
         )}
       </div>
-      <div className="flex min-h-0 flex-1 items-center py-5">
-        <CoinFan coins={coins} />
+      <button
+        type="button"
+        onPointerDown={stop}
+        onPointerUp={stop}
+        onClick={onOpen}
+        aria-label={`See all ${coins.length} coins with buy and sell branches`}
+        className="press flex min-h-0 flex-1 cursor-pointer items-center py-5 text-left"
+      >
+        <CoinFan coins={coins.slice(0, 8)} />
+      </button>
+      <div className="story-bit flex items-center justify-between gap-3">
+        {card.context && <p className="text-[15px] leading-snug text-ink-soft">{card.context}</p>}
+        <button
+          type="button"
+          onPointerDown={stop}
+          onPointerUp={stop}
+          onClick={onOpen}
+          className="press flex shrink-0 items-center gap-1 rounded-full bg-graphite py-2 pl-4 pr-3 text-sm font-medium text-white"
+        >
+          See all <ChevronRight className="size-4" strokeWidth={2} />
+        </button>
       </div>
-      {card.context && <p className="story-bit text-[15px] leading-snug text-ink-soft">{card.context}</p>}
     </>
   );
 }

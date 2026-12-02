@@ -45,7 +45,8 @@ export function CoinFan({ coins }: { coins: CoinActivity[] }) {
       tl.fromTo(q(".fan-dot"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.4, ease: "back.out(3)", stagger: 0.09 }, 0.8);
       tl.fromTo(q(".fan-row"), { x: -14, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, stagger: 0.09 }, 0.85);
     },
-    { scope: ref, dependencies: [coins] },
+    // Key on the coin addresses, not the array, so a parent re-render doesn't replay it.
+    { scope: ref, dependencies: [coins.map((c) => c.address).join()] },
   );
 
   return (

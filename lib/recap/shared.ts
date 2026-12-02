@@ -144,15 +144,28 @@ export function movesInPeriod(trades: Trade[], pnl: PnlSummary) {
   };
 }
 
-/** Per-coin activity in the period, most traded (by USD volume) first. */
-export function coinActivity(trades: Trade[], pnl: PnlSummary, limit = 8): CoinActivity[] {
+/** Per-coin activity in the period, most traded (by USD volume) first. Capped for payload size. */
+export function coinActivity(trades: Trade[], pnl: PnlSummary, limit = 500): CoinActivity[] {
   const by = new Map<string, CoinActivity>();
   for (const t of trades) {
     const row =
       by.get(t.token) ??
-      { address: t.token, symbol: pnl.tokens.get(t.token)?.symbol || `${t.token.slice(0, 4)}…`, buys: 0, sells: 0, volumeUsd: 0 };
-    if (t.kind === "buy") row.buys++;
-    else row.sells++;
+      {
+        address: t.token,
+        symbol: pnl.tokens.get(t.token)?.symbol || `${t.token.slice(0, 4)}…`,
+        buys: 0,
+        sells: 0,
+        buyUsd: 0,
+        sellUsd: 0,
+        volumeUsd: 0,
+      };
+    if (t.kind === "buy") {
+      row.buys++;
+      row.buyUsd += t.usd;
+    } else {
+      row.sells++;
+      row.sellUsd += t.usd;
+    }
     row.volumeUsd += t.usd;
     by.set(t.token, row);
   }

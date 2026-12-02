@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usd } from "@/lib/format";
 import type { Period, Recap } from "@/lib/types";
 import { Attribution } from "./Attribution";
+import { CoinTree } from "./CoinTree";
 import { StoryCard } from "./StoryCard";
 import { BigWord } from "./ui/BigWord";
 import { CountUp } from "./ui/CountUp";
@@ -140,6 +141,7 @@ function ErrorCard({ message, onRetry }: { message: string; onRetry: () => void 
 function Story({ recap }: { recap: Recap }) {
   const total = recap.cards.length + 1; // + summary
   const [i, setI] = useState(0);
+  const [coinsOpen, setCoinsOpen] = useState(false);
   const dir = useRef(1);
   const stage = useRef<HTMLDivElement>(null);
   const bars = useRef<HTMLDivElement>(null);
@@ -193,12 +195,22 @@ function Story({ recap }: { recap: Recap }) {
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (coinsOpen) return;
       if (e.key === "ArrowRight") go(i + 1);
       if (e.key === "ArrowLeft") go(i - 1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [go, i]);
+  }, [go, i, coinsOpen]);
+
+  const openCoins = () => {
+    progress.current?.pause();
+    setCoinsOpen(true);
+  };
+  const closeCoins = () => {
+    setCoinsOpen(false);
+    progress.current?.resume();
+  };
 
   // Share button in the header
   useEffect(() => {
@@ -254,9 +266,18 @@ function Story({ recap }: { recap: Recap }) {
         {onSummary ? (
           <Summary recap={recap} onReplay={() => go(0)} />
         ) : (
-          <StoryCard key={i} card={recap.cards[i]} index={i} total={recap.cards.length} coins={recap.coins} />
+          <StoryCard key={i} card={recap.cards[i]} index={i} total={recap.cards.length} coins={recap.coins} onOpenCoins={openCoins} />
         )}
       </div>
+
+      {coinsOpen && (
+        <CoinTree
+          coins={recap.coins}
+          address={recap.address}
+          periodLabel={recap.period === "year" ? "2026 Wrapped" : recap.period === "month" ? "Last 30 days" : "Last 7 days"}
+          onClose={closeCoins}
+        />
+      )}
     </main>
   );
 }

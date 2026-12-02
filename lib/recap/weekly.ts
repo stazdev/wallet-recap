@@ -44,7 +44,7 @@ export async function buildShortRecap(address: string, period: "week" | "month")
       id: "coins",
       title: "Coins you traded",
       value: `${t.tokensTouched} coin${t.tokensTouched === 1 ? "" : "s"}`,
-      context: `${t.tokensTouched > coins.length ? `Your top ${coins.length} of ${t.tokensTouched}` : "Every coin you touched"} this ${label}`,
+      context: `${coins.length > 8 ? `Your top 8 of ${t.tokensTouched}` : "Every coin you touched"} this ${label}`,
     });
   if (moves.best) cards.push(moveCard("best", "Best move", moves.best));
   if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst));

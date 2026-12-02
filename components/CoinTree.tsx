@@ -1,0 +1,261 @@
+"use client";
+
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+import { Wallet, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { shortAddress } from "@/lib/address";
+import type { CoinActivity } from "@/lib/types";
+import { Attribution } from "./Attribution";
+
+/* Geometry of one coin group (px). Everything is drawn from these, no measuring. */
+const TRUNK_X = 28; // centre of the wallet hub; the trunk runs down from it
+const COIN_X = 66; // dot where a coin hangs off the trunk
+const SUB_X = 104; // dots for the bought / sold branches
+const COIN_ROW = 44;
+const SUB_ROW = 30;
+const GROUP = COIN_ROW + SUB_ROW * 2 + 12;
+const COIN_Y = COIN_ROW / 2;
+const BUY_Y = COIN_ROW + SUB_ROW / 2;
+const SELL_Y = COIN_ROW + SUB_ROW + SUB_ROW / 2;
+
+const LIME_DOT = "#cbe85a";
+const INK = "#2a2a28";
+
+type Filter = "all" | "bought" | "sold";
+
+function money(n: number) {
+  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 10_000) return `$${(n / 1_000).toFixed(0)}k`;
+  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}k`;
+  return `$${n.toFixed(n >= 100 ? 0 : 2)}`;
+}
+
+/**
+ * Full-screen "Coins you traded" tree: wallet → every coin → bought / sold branches.
+ * Opens over the story; closes with the X, Escape, or tapping the dimmed edge.
+ */
+export function CoinTree({
+  coins,
+  address,
+  periodLabel,
+  onClose,
+}: {
+  coins: CoinActivity[];
+  address: string;
+  periodLabel: string;
+  onClose: () => void;
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const closing = useRef(false);
+
+  const shown = useMemo(
+    () => coins.filter((c) => (filter === "bought" ? c.buys > 0 : filter === "sold" ? c.sells > 0 : true)),
+    [coins, filter],
+  );
+  const totals = useMemo(
+    () => coins.reduce((t, c) => ({ buy: t.buy + c.buyUsd, sell: t.sell + c.sellUsd, buys: t.buys + c.buys, sells: t.sells + c.sells }), { buy: 0, sell: 0, buys: 0, sells: 0 }),
+    [coins],
+  );
+
+  // Slide the sheet up on open.
+  useGSAP(
+    () => {
+      gsap.fromTo(sheet.current, { yPercent: 100 }, { yPercent: 0, duration: 0.7, ease: "expo.out" });
+      gsap.fromTo(".tree-head", { y: 16, opacity: 0 }, { y: 0, opacity: 1, duration: 0.6, stagger: 0.06, delay: 0.25, ease: "power3.out" });
+    },
+    { scope: sheet },
+  );
+
+  const close = () => {
+    if (closing.current) return;
+    closing.current = true;
+    gsap.to(sheet.current, { yPercent: 100, duration: 0.45, ease: "power3.in", onComplete: onClose });
+  };
+
+  // Escape to close, and keep the page behind from scrolling.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-center bg-[rgb(220_220_215/0.55)] backdrop-blur-sm" onClick={close} role="dialog" aria-modal aria-label="All coins you traded">
+      <div
+        ref={sheet}
+        onClick={(e) => e.stopPropagation()}
+        className="mt-6 flex w-full max-w-[440px] flex-col overflow-hidden rounded-t-[var(--r-card)] bg-[#f4f4f1]"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between px-5 pt-5">
+          <div className="tree-head">
+            <p className="text-sm text-ink-soft">{periodLabel}</p>
+            <h2 className="text-[26px] font-semibold leading-tight tracking-tight">
+              {coins.length} coin{coins.length === 1 ? "" : "s"} traded
+            </h2>
+          </div>
+          <button onClick={close} className="icon-btn press size-11" aria-label="Close">
+            <X className="size-5" strokeWidth={1.8} />
+          </button>
+        </div>
+
+        <div className="tree-head mt-4 grid grid-cols-2 gap-2 px-5">
+          <div className="tile-lime rounded-[20px] p-3">
+            <p className="text-xs text-ink-soft">Bought</p>
+            <p className="text-[20px] font-semibold tracking-tight">{money(totals.buy)}</p>
+            <p className="text-xs text-ink-soft">{totals.buys.toLocaleString("en-US")} buy{totals.buys === 1 ? "" : "s"}</p>
+          </div>
+          <div className="glass rounded-[20px] p-3">
+            <p className="text-xs text-ink-soft">Sold</p>
+            <p className="text-[20px] font-semibold tracking-tight">{money(totals.sell)}</p>
+            <p className="text-xs text-ink-soft">{totals.sells.toLocaleString("en-US")} sell{totals.sells === 1 ? "" : "s"}</p>
+          </div>
+        </div>
+
+        <div className="tree-head mt-3 flex gap-1 px-5">
+          {(["all", "bought", "sold"] as Filter[]).map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={`rounded-full px-4 py-2 text-sm font-medium transition ${filter === f ? "bg-graphite text-white" : "bg-white/70 text-ink-soft"}`}
+            >
+              {f === "all" ? "All" : f === "bought" ? "Bought" : "Sold"}
+            </button>
+          ))}
+        </div>
+
+        {/* Tree */}
+        <div ref={scroller} className="hide-scrollbar mt-4 flex-1 overflow-y-auto px-5 pb-10">
+          <div className="flex items-center gap-3">
+            <span className="grid size-14 shrink-0 place-items-center rounded-[18px] bg-lime">
+              <Wallet className="size-6" strokeWidth={1.8} />
+            </span>
+            <span className="text-sm font-medium">{shortAddress(address)}</span>
+          </div>
+
+          <div key={filter}>
+            {shown.map((c, i) => (
+              <CoinGroup key={c.address} coin={c} last={i === shown.length - 1} scroller={scroller} />
+            ))}
+          </div>
+          {!shown.length && <p className="mt-6 text-sm text-ink-soft">No coins here for this period.</p>}
+
+          <div className="mt-6 flex justify-end">
+            <Attribution />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CoinGroup({ coin, last, scroller }: { coin: CoinActivity; last: boolean; scroller: RefObject<HTMLDivElement | null> }) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Draw this group's branches the first time it scrolls into view.
+  useGSAP(
+    () => {
+      const q = gsap.utils.selector(ref);
+      const tl = gsap.timeline({ paused: true, defaults: { ease: "power2.out" } });
+      q(".tree-line").forEach((el, i) => {
+        const len = (el as unknown as SVGGeometryElement).getTotalLength?.() ?? 80;
+        tl.fromTo(el, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 0.45 }, i === 0 ? 0 : 0.15 + i * 0.08);
+      });
+      tl.fromTo(q(".tree-dot"), { scale: 0, transformOrigin: "50% 50%" }, { scale: 1, duration: 0.35, ease: "back.out(3)", stagger: 0.06 }, 0.3);
+      tl.fromTo(q(".tree-text"), { x: -10, opacity: 0 }, { x: 0, opacity: 1, duration: 0.45, stagger: 0.06 }, 0.3);
+
+      // Play once, the first time this group scrolls into the sheet's view.
+      const io = new IntersectionObserver(
+        ([entry]) => {
+          if (!entry.isIntersecting) return;
+          tl.play();
+          io.disconnect();
+        },
+        { root: scroller.current, rootMargin: "0px 0px -5% 0px" },
+      );
+      if (ref.current) io.observe(ref.current);
+      return () => io.disconnect();
+    },
+    { scope: ref },
+  );
+
+  const branches = [
+    { y: BUY_Y, label: "Bought", count: coin.buys, word: "buy", usd: coin.buyUsd, dot: LIME_DOT },
+    { y: SELL_Y, label: "Sold", count: coin.sells, word: "sell", usd: coin.sellUsd, dot: INK },
+  ];
+
+  return (
+    <div ref={ref} className="relative" style={{ height: GROUP }}>
+      <svg className="absolute left-0 top-0 overflow-visible" width={SUB_X + 8} height={GROUP} aria-hidden>
+        {/* trunk: continues to the next coin unless this is the last one */}
+        <path className="tree-line" d={`M ${TRUNK_X} 0 L ${TRUNK_X} ${last ? COIN_Y - 10 : GROUP}`} stroke={INK} strokeWidth={1.5} fill="none" />
+        {/* trunk → coin */}
+        <path
+          className="tree-line"
+          d={`M ${TRUNK_X} ${COIN_Y - 14} C ${TRUNK_X} ${COIN_Y - 2}, ${TRUNK_X + 12} ${COIN_Y}, ${COIN_X} ${COIN_Y}`}
+          stroke={INK}
+          strokeWidth={1.5}
+          fill="none"
+          strokeLinecap="round"
+        />
+        {/* coin → bought / sold */}
+        {branches.map((b) => (
+          <path
+            key={b.label}
+            className="tree-line"
+            d={`M ${COIN_X} ${COIN_Y} C ${COIN_X} ${b.y - 6}, ${COIN_X + 10} ${b.y}, ${SUB_X} ${b.y}`}
+            stroke={INK}
+            strokeOpacity={b.count ? 1 : 0.25}
+            strokeWidth={1.25}
+            fill="none"
+            strokeLinecap="round"
+          />
+        ))}
+        <circle className="tree-dot" cx={COIN_X} cy={COIN_Y} r={5} fill={INK} />
+        {branches.map((b) => (
+          <circle key={b.label} className="tree-dot" cx={SUB_X} cy={b.y} r={3.5} fill={b.count ? b.dot : "rgb(42 42 40 / 0.2)"} />
+        ))}
+      </svg>
+
+      {/* coin row */}
+      <div className="tree-text absolute right-0 flex items-baseline gap-2 whitespace-nowrap" style={{ left: COIN_X + 12, top: 0, height: COIN_ROW, lineHeight: `${COIN_ROW}px` }}>
+        <span className="min-w-0 truncate text-[16px] font-semibold">{coin.symbol}</span>
+        <span className="shrink-0 text-ink-faint">–</span>
+        <span className="shrink-0 text-[13px] text-ink-soft">
+          {coin.buys + coin.sells} trade{coin.buys + coin.sells === 1 ? "" : "s"} · {money(coin.volumeUsd)}
+        </span>
+      </div>
+
+      {/* bought / sold rows */}
+      {branches.map((b) => (
+        <div
+          key={b.label}
+          className={`tree-text absolute right-0 flex items-baseline gap-2 whitespace-nowrap text-[13px] ${b.count ? "" : "opacity-40"}`}
+          style={{ left: SUB_X + 12, top: b.y - SUB_ROW / 2, height: SUB_ROW, lineHeight: `${SUB_ROW}px` }}
+        >
+          <span className="w-[52px] shrink-0 font-medium">{b.label}</span>
+          {b.count ? (
+            <>
+              <span className="text-ink-soft">
+                {b.count} {b.word}
+                {b.count > 1 ? "s" : ""}
+              </span>
+              <span className="ml-auto font-medium tabular-nums">{money(b.usd)}</span>
+            </>
+          ) : (
+            <span className="text-ink-soft">none</span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
