@@ -1,0 +1,50 @@
+import "server-only";
+import { usd } from "../format";
+import { periodWindow } from "../periods";
+import type { Recap, RecapCard } from "../types";
+import { fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
+
+/**
+ * Weekly recap (3–5 cards). Day 2 work:
+ * - add holdings value change to netUsd (balances now vs 7d ago)
+ * - "What changed" card from balances + 7d price change
+ * - "New dead tokens" card from classify.ts
+ * - quiet-week variant (never an empty screen)
+ */
+export async function buildWeekly(address: string): Promise<Recap> {
+  return buildShortRecap(address, "week");
+}
+
+export async function buildShortRecap(address: string, period: "week" | "month"): Promise<Recap> {
+  const { from, to } = periodWindow(period);
+  const [trades, pnl] = await Promise.all([fetchTrades(address, from, to), fetchPnl(address)]);
+  const t = totals(trades);
+  const moves = movesInPeriod(trades, pnl);
+  const label = period === "week" ? "week" : "month";
+
+  const cards: RecapCard[] = [
+    {
+      id: "net",
+      title: `Your ${label} in one number`,
+      value: usd(t.cashFlowUsd, { sign: true, estimate: true }),
+      context: `${t.trades} trades across ${t.tokensTouched} tokens`,
+    },
+  ];
+  if (moves.best)
+    cards.push({ id: "best", title: "Best move", value: usd(moves.best.gainUsd, { sign: true }), token: { address: moves.best.token, symbol: "" } });
+  if (moves.worst)
+    cards.push({ id: "worst", title: "Worst move", value: usd(moves.worst.gainUsd, { sign: true }), token: { address: moves.worst.token, symbol: "" } });
+  if (trades.length === 0)
+    cards.push({ id: "quiet", title: `No trades this ${label}`, context: "TODO: show how your holdings moved instead" });
+
+  return {
+    address,
+    period,
+    from: from.toISOString(),
+    to: to.toISOString(),
+    currency: "usd",
+    cards,
+    totals: { netUsd: t.cashFlowUsd, trades: t.trades, tokensTouched: t.tokensTouched, volumeUsd: t.volumeUsd },
+    generatedAt: new Date().toISOString(),
+  };
+}
