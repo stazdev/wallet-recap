@@ -1,8 +1,8 @@
 import "server-only";
-import { usd } from "../format";
+import { pct, usd } from "../format";
 import { periodWindow } from "../periods";
 import type { Recap, RecapCard } from "../types";
-import { fetchPnl, fetchTrades, movesInPeriod, totals } from "./shared";
+import { fetchPnl, fetchTrades, movesInPeriod, totals, type Move } from "./shared";
 
 /**
  * Weekly recap (3–5 cards). Day 2 work:
@@ -15,9 +15,17 @@ export async function buildWeekly(address: string): Promise<Recap> {
   return buildShortRecap(address, "week");
 }
 
+export const moveCard = (id: string, title: string, m: Move): RecapCard => ({
+  id,
+  title,
+  value: usd(m.gainUsd, { sign: true }),
+  context: `${m.symbol}: sold for ${usd(m.sellUsd)}${m.pct ? ` (that's ${pct(m.pct)})` : ""}`,
+  token: { address: m.token, symbol: m.symbol },
+});
+
 export async function buildShortRecap(address: string, period: "week" | "month"): Promise<Recap> {
   const { from, to } = periodWindow(period);
-  const [trades, pnl] = await Promise.all([fetchTrades(address, from, to), fetchPnl(address)]);
+  const [{ trades, truncated }, pnl] = await Promise.all([fetchTrades(address, from, to), fetchPnl(address)]);
   const t = totals(trades);
   const moves = movesInPeriod(trades, pnl);
   const label = period === "week" ? "week" : "month";
@@ -30,10 +38,8 @@ export async function buildShortRecap(address: string, period: "week" | "month")
       context: `${t.trades} trades across ${t.tokensTouched} tokens`,
     },
   ];
-  if (moves.best)
-    cards.push({ id: "best", title: "Best move", value: usd(moves.best.gainUsd, { sign: true }), token: { address: moves.best.token, symbol: "" } });
-  if (moves.worst)
-    cards.push({ id: "worst", title: "Worst move", value: usd(moves.worst.gainUsd, { sign: true }), token: { address: moves.worst.token, symbol: "" } });
+  if (moves.best) cards.push(moveCard("best", "Best move", moves.best));
+  if (moves.worst) cards.push(moveCard("worst", "Worst move", moves.worst));
   if (trades.length === 0)
     cards.push({ id: "quiet", title: `No trades this ${label}`, context: "TODO: show how your holdings moved instead" });
 
@@ -45,6 +51,7 @@ export async function buildShortRecap(address: string, period: "week" | "month")
     currency: "usd",
     cards,
     totals: { netUsd: t.cashFlowUsd, trades: t.trades, tokensTouched: t.tokensTouched, volumeUsd: t.volumeUsd },
+    truncated,
     generatedAt: new Date().toISOString(),
   };
 }

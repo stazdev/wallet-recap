@@ -1,32 +1,43 @@
 import "server-only";
 import pLimit from "p-limit";
-import { getWalletPnl, getWalletTrades, num, type PnlAttributes, type TradeAttributes } from "../coingecko";
+import { getWalletPnl, getWalletTrades, num, type TradeAttributes } from "../coingecko";
 import { splitWindows } from "../periods";
 
 export interface Trade {
   at: Date;
   kind: "buy" | "sell";
-  /** The non-quote token the trade is about */
+  /** The token the trade is about (bought on a buy, sold on a sell) */
   token: string;
   amount: number;
+  /** USD price of `token` at trade time */
+  priceUsd: number;
   usd: number;
-  tx?: string;
+  pool: string;
+  tx: string;
+}
+
+/** Normalise a raw CoinGecko trade. On a buy you receive `to_token`; on a sell you give `from_token`. */
+export function toTrade(a: TradeAttributes): Trade | null {
+  if ((a.kind !== "buy" && a.kind !== "sell") || !a.block_timestamp || a.is_anomalous) return null;
+  const buy = a.kind === "buy";
+  const token = buy ? a.to_token_address : a.from_token_address;
+  if (!token) return null;
+  return {
+    at: new Date(a.block_timestamp),
+    kind: a.kind,
+    token,
+    amount: num(buy ? a.to_token_amount : a.from_token_amount),
+    priceUsd: num(buy ? a.price_to_in_usd : a.price_from_in_usd),
+    usd: num(a.volume_in_usd),
+    pool: a.pool_address,
+    tx: a.tx_hash,
+  };
 }
 
 /**
- * Normalise a raw CoinGecko trade. Field names are best guesses until Day 1
- * fixtures confirm them — adjust here only, everything else uses `Trade`.
+ * All trades in [from, to], fetched as ≤30-day windows, 3 windows at a time
+ * (the client caps CoinGecko at 5 in flight). `truncated` = some window hit the page cap.
  */
-export function toTrade(a: TradeAttributes): Trade | null {
-  const kind = a.kind === "sell" ? "sell" : a.kind === "buy" ? "buy" : null;
-  if (!kind || !a.block_timestamp) return null;
-  const token = kind === "buy" ? a.to_token_address : a.from_token_address;
-  const amount = kind === "buy" ? num(a.to_token_amount) : num(a.from_token_amount);
-  if (!token) return null;
-  return { at: new Date(a.block_timestamp), kind, token, amount, usd: num(a.volume_in_usd), tx: a.tx_hash };
-}
-
-/** Fetch all trades in [from, to] as ≤30-day windows, 3 windows at a time (client caps CG at 5). */
 export async function fetchTrades(address: string, from: Date, to: Date, onWindow?: (done: number, total: number) => void) {
   const windows = splitWindows(from, to);
   const limit = pLimit(3);
@@ -34,60 +45,95 @@ export async function fetchTrades(address: string, from: Date, to: Date, onWindo
   const chunks = await Promise.all(
     windows.map((w) =>
       limit(async () => {
-        const raw = await getWalletTrades(address, w.from, w.to);
+        const res = await getWalletTrades(address, w.from, w.to);
         onWindow?.(++done, windows.length);
-        return raw;
+        return res;
       }),
     ),
   );
-  return chunks
-    .flat()
-    .map((d) => toTrade(d.attributes))
+  const trades = chunks
+    .flatMap((c) => c.trades)
+    .map(toTrade)
     .filter((t): t is Trade => t !== null)
     .sort((a, b) => a.at.getTime() - b.at.getTime());
+  return { trades, truncated: chunks.some((c) => c.truncated) };
 }
 
 export interface TokenPnl {
   token: string;
+  symbol: string;
+  name: string;
   realizedUsd: number;
   unrealizedUsd: number;
   avgBuyUsd: number;
   avgSellUsd: number;
   buys: number;
   sells: number;
+  /** False when CoinGecko saw no buys (airdrop, transfer in): cost basis is unknown */
+  hasCostBasis: boolean;
 }
 
-export async function fetchPnl(address: string): Promise<Map<string, TokenPnl>> {
-  const rows = await getWalletPnl(address);
-  const map = new Map<string, TokenPnl>();
-  for (const r of rows) {
-    const a: PnlAttributes = r.attributes;
-    const token = a.token_address ?? r.id;
-    map.set(token, {
-      token,
-      realizedUsd: num(a.realized_pnl_usd),
-      unrealizedUsd: num(a.unrealized_pnl_usd),
-      avgBuyUsd: num(a.average_buy_price_usd),
-      avgSellUsd: num(a.average_sell_price_usd),
-      buys: a.buy_count ?? 0,
-      sells: a.sell_count ?? 0,
+export interface PnlSummary {
+  realizedUsd: number;
+  unrealizedUsd: number;
+  totalTokens: number;
+  tokens: Map<string, TokenPnl>;
+}
+
+export async function fetchPnl(address: string): Promise<PnlSummary> {
+  const res = await getWalletPnl(address);
+  const tokens = new Map<string, TokenPnl>();
+  for (const s of res.token_stats) {
+    tokens.set(s.address, {
+      token: s.address,
+      symbol: s.symbol,
+      name: s.name,
+      realizedUsd: num(s.realized_pnl_usd),
+      unrealizedUsd: num(s.unrealized_pnl_usd),
+      avgBuyUsd: num(s.average_buy_price_usd),
+      avgSellUsd: num(s.average_sell_price_usd),
+      buys: s.total_buy_count,
+      sells: s.total_sell_count,
+      hasCostBasis: s.total_buy_count > 0 && num(s.average_buy_price_usd) > 0,
     });
   }
-  return map;
+  return {
+    realizedUsd: num(res.total_realized_pnl_usd),
+    unrealizedUsd: num(res.total_unrealized_pnl_usd),
+    totalTokens: res.total_tokens,
+    tokens,
+  };
 }
 
-/** Per-token result in the period: sell USD minus cost basis (avg buy price × amount sold). */
-export function movesInPeriod(trades: Trade[], pnl: Map<string, TokenPnl>) {
-  const byToken = new Map<string, { token: string; gainUsd: number; sellUsd: number }>();
+export interface Move {
+  token: string;
+  symbol: string;
+  gainUsd: number;
+  sellUsd: number;
+  /** gain as % of cost basis */
+  pct: number;
+}
+
+/**
+ * Per-token result in the period: sell USD minus cost basis (avg buy price × amount sold).
+ * Tokens with no known cost basis are skipped, so a free airdrop never shows up as a "best trade".
+ */
+export function movesInPeriod(trades: Trade[], pnl: PnlSummary) {
+  const byToken = new Map<string, Move & { costUsd: number }>();
   for (const t of trades) {
     if (t.kind !== "sell") continue;
-    const cost = (pnl.get(t.token)?.avgBuyUsd ?? 0) * t.amount;
-    const row = byToken.get(t.token) ?? { token: t.token, gainUsd: 0, sellUsd: 0 };
+    const p = pnl.tokens.get(t.token);
+    if (!p?.hasCostBasis) continue;
+    const cost = p.avgBuyUsd * t.amount;
+    const row = byToken.get(t.token) ?? { token: t.token, symbol: p.symbol, gainUsd: 0, sellUsd: 0, costUsd: 0, pct: 0 };
     row.gainUsd += t.usd - cost;
     row.sellUsd += t.usd;
+    row.costUsd += cost;
     byToken.set(t.token, row);
   }
-  const moves = [...byToken.values()].sort((a, b) => b.gainUsd - a.gainUsd);
+  const moves: Move[] = [...byToken.values()]
+    .map(({ costUsd, ...m }) => ({ ...m, pct: costUsd > 0 ? (m.gainUsd / costUsd) * 100 : 0 }))
+    .sort((a, b) => b.gainUsd - a.gainUsd);
   const first = moves[0];
   const last = moves.at(-1);
   return {

@@ -26,6 +26,8 @@ export interface Recap {
     volumeUsd: number;
   };
   traderType?: string;
+  /** True when the wallet trades so much that some trades weren't fetched; numbers are partial */
+  truncated: boolean;
   generatedAt: string;
 }
 

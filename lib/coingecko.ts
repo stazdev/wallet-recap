@@ -18,9 +18,16 @@ export class CoinGeckoError extends Error {
 
 type Query = Record<string, string | number | boolean | undefined>;
 
-function buildUrl(path: string, query: Query = {}) {
+/**
+ * `rotate` shifts the query param order. CoinGecko's CDN caches error responses
+ * (including 500s) for ~60s per exact URL, so each retry uses a different order
+ * to reach the origin instead of replaying the cached error.
+ */
+function buildUrl(path: string, query: Query = {}, rotate = 0) {
   const url = new URL(BASE + path);
-  for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
+  const entries = Object.entries(query).filter(([, v]) => v !== undefined);
+  const r = entries.length ? rotate % entries.length : 0;
+  for (const [k, v] of [...entries.slice(r), ...entries.slice(0, r)]) url.searchParams.set(k, String(v));
   return url;
 }
 
@@ -28,9 +35,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Raw GET with retry on 429/5xx (exponential backoff + jitter) and the concurrency limit. */
 export async function cgGet<T>(path: string, query?: Query): Promise<T> {
-  const url = buildUrl(path, query);
   return limit(async () => {
     for (let attempt = 0; ; attempt++) {
+      const url = buildUrl(path, query, attempt);
       const res = await fetch(url, {
         headers: { "x-cg-pro-api-key": env.coingeckoKey(), accept: "application/json" },
         cache: "no-store",
@@ -50,69 +57,127 @@ export async function cgGet<T>(path: string, query?: Query): Promise<T> {
 const key = (...parts: (string | number | undefined)[]) => ["cg", ...parts].join(":");
 
 // ---------- Response shapes ----------
-// GeckoTerminal-style JSON:API. Exact attribute names get tightened once
-// real Solana responses are saved in /fixtures (Day 1 task).
+// Wallet shapes below are confirmed against real Solana responses in /fixtures (2026-12-02).
+// Numbers arrive as strings; use num() to read them.
+type Num = string | null;
+
+/** GeckoTerminal-style list response (used by token endpoints). */
 export interface JsonApi<A, M = Record<string, unknown>> {
   data: { id: string; type: string; attributes: A }[];
   included?: unknown[];
   meta?: M & { next_cursor?: string | null };
 }
 
-export interface PnlAttributes {
-  token_address?: string;
-  realized_pnl_usd?: string | number;
-  unrealized_pnl_usd?: string | number;
-  average_buy_price_usd?: string | number;
-  average_sell_price_usd?: string | number;
-  buy_count?: number;
-  sell_count?: number;
-  [k: string]: unknown;
+/** One row of /onchain/wallets/{address}/pnl → data.attributes.token_stats[] */
+export interface PnlTokenStat {
+  network: string;
+  address: string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  realized_pnl_usd: Num;
+  unrealized_pnl_usd: Num;
+  average_buy_price_usd: Num;
+  average_sell_price_usd: Num;
+  total_buy_count: number;
+  total_sell_count: number;
+  total_buy_token_amount: Num;
+  total_sell_token_amount: Num;
+  total_buy_usd: Num;
+  total_sell_usd: Num;
 }
 
+export interface WalletPnl {
+  wallet_address: string;
+  total_realized_pnl_usd: Num;
+  total_unrealized_pnl_usd: Num;
+  total_tokens: number;
+  token_stats: PnlTokenStat[];
+}
+
+/** One row of /onchain/networks/solana/wallets/{address}/trades → data[].attributes */
 export interface TradeAttributes {
-  block_timestamp?: string;
-  kind?: "buy" | "sell" | string;
-  volume_in_usd?: string | number;
-  from_token_address?: string;
-  to_token_address?: string;
-  from_token_amount?: string | number;
-  to_token_amount?: string | number;
-  tx_hash?: string;
-  [k: string]: unknown;
+  pool_address: string;
+  pool_dex: string;
+  block_number: number;
+  block_timestamp: string;
+  tx_hash: string;
+  tx_from_address: string;
+  kind: "buy" | "sell";
+  from_token_address: string;
+  to_token_address: string;
+  from_token_amount: Num;
+  to_token_amount: Num;
+  price_from_in_usd: Num;
+  price_to_in_usd: Num;
+  volume_in_usd: Num;
+  is_anomalous: boolean;
 }
 
-export interface BalanceAttributes {
-  token_address?: string;
-  balance?: string | number;
-  value_usd?: string | number;
-  liquidity_usd?: string | number;
-  [k: string]: unknown;
+/** One row of /onchain/wallets/{address}/balances → data.attributes.balances[] */
+export interface WalletBalance {
+  network: string;
+  /** Native SOL uses the system program address 1111…1111 */
+  address: string;
+  token_type: "native" | "spl" | string;
+  name: string;
+  symbol: string;
+  decimals: number;
+  coingecko_coin_id: string | null;
+  balance_raw: string;
+  balance: Num;
+  price_usd: Num;
+  value_usd: Num;
+  h24_price_change_percentage: Num;
+  /** Liquidity of the token's pools */
+  total_reserve_in_usd: Num;
 }
+
+export interface WalletBalances {
+  wallet_address: string;
+  total_value_usd: Num;
+  total_holdings: number;
+  balances: WalletBalance[];
+}
+
+type Single<A> = { data: { id: string; type: string; attributes: A } };
 
 // ---------- Wallet endpoints ----------
 
-/** All-time PnL per token. Paginates until a short page. */
-export async function getWalletPnl(address: string) {
+const PNL_PAGE = 300;
+
+/** All-time PnL. Pages through token_stats until a short page; totals come from page 1. */
+export async function getWalletPnl(address: string): Promise<WalletPnl> {
   return cached(key("pnl", address), TTL.walletPnl, async () => {
-    const all: JsonApi<PnlAttributes>["data"] = [];
-    for (let page = 1; page < 50; page++) {
-      const res = await cgGet<JsonApi<PnlAttributes>>(`/onchain/wallets/${address}/pnl`, {
+    let first: WalletPnl | undefined;
+    const stats: PnlTokenStat[] = [];
+    for (let page = 1; page <= 50; page++) {
+      const res = await cgGet<Single<WalletPnl>>(`/onchain/wallets/${address}/pnl`, {
         networks: NETWORK,
         page,
-        per_page: 300,
+        per_page: PNL_PAGE,
       });
-      all.push(...res.data);
-      if (res.data.length < 300) break;
+      first ??= res.data.attributes;
+      const rows = res.data.attributes.token_stats ?? [];
+      stats.push(...rows);
+      if (rows.length < PNL_PAGE) break;
     }
-    return all;
+    return { ...first!, token_stats: stats };
   });
 }
 
+/** Max pages per 30-day window (100 trades each). Very active bots hit this; result is then flagged truncated. */
+const MAX_TRADE_PAGES = 100;
+
 /**
- * Trades within one window (max 30 days per request). Follows meta.next_cursor.
- * `closed` windows (entirely in the past) are cached forever.
+ * Trades within one window (≤30 days; `from`/`to` are unix seconds). Follows meta.next_cursor.
+ * Windows entirely in the past are cached forever.
  */
-export async function getWalletTrades(address: string, from: Date, to: Date) {
+export async function getWalletTrades(
+  address: string,
+  from: Date,
+  to: Date,
+): Promise<{ trades: TradeAttributes[]; truncated: boolean }> {
   const closed = to.getTime() < Date.now() - 60_000;
   const fromS = Math.floor(from.getTime() / 1000);
   const toS = Math.floor(to.getTime() / 1000);
@@ -120,26 +185,27 @@ export async function getWalletTrades(address: string, from: Date, to: Date) {
     key("trades", address, fromS, toS),
     closed ? TTL.closedTrades : TTL.currentTrades,
     async () => {
-      const all: JsonApi<TradeAttributes>["data"] = [];
+      const trades: TradeAttributes[] = [];
       let cursor: string | undefined;
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < MAX_TRADE_PAGES; i++) {
         const res = await cgGet<JsonApi<TradeAttributes>>(
           `/onchain/networks/${NETWORK}/wallets/${address}/trades`,
           { from: fromS, to: toS, cursor },
         );
-        all.push(...res.data);
+        trades.push(...res.data.map((d) => d.attributes));
         cursor = res.meta?.next_cursor ?? undefined;
-        if (!cursor) break;
+        if (!cursor) return { trades, truncated: false };
       }
-      return all;
+      return { trades, truncated: true };
     },
   );
 }
 
-export async function getWalletBalances(address: string) {
-  return cached(key("balances", address), TTL.balances, () =>
-    cgGet<JsonApi<BalanceAttributes>>(`/onchain/wallets/${address}/balances`, { networks: NETWORK }),
-  );
+export async function getWalletBalances(address: string): Promise<WalletBalances> {
+  return cached(key("balances", address), TTL.balances, async () => {
+    const res = await cgGet<Single<WalletBalances>>(`/onchain/wallets/${address}/balances`, { networks: NETWORK });
+    return res.data.attributes;
+  });
 }
 
 // ---------- Token endpoints ----------
