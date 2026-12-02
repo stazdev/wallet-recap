@@ -2,9 +2,15 @@ import type { Period } from "./types";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** [from, to] for a period. Week = last 7 days, month = last 30, year = this calendar year so far. */
+/** Window ends are rounded down to this, so repeat views share cache keys. */
+const ROUND_MS = 10 * 60 * 1000;
+
+/**
+ * [from, to] for a period. Week = last 7 days, month = last 30, year = this calendar year so far.
+ * `to` is rounded down to 10 minutes: an exact "now" would make every request a cache miss.
+ */
 export function periodWindow(period: Period, now = new Date()): { from: Date; to: Date } {
-  const to = now;
+  const to = new Date(Math.floor(now.getTime() / ROUND_MS) * ROUND_MS);
   if (period === "week") return { from: new Date(to.getTime() - 7 * DAY), to };
   if (period === "month") return { from: new Date(to.getTime() - 30 * DAY), to };
   return { from: new Date(Date.UTC(to.getUTCFullYear(), 0, 1)), to };

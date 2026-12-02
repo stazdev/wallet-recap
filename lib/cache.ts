@@ -2,12 +2,12 @@ import "server-only";
 import { Redis } from "@upstash/redis";
 import { env } from "./env";
 
-/** Cache times from the build plan (section 9), in seconds. 0 = keep forever. */
+/** Cache times (build plan section 9), in seconds. 0 = keep forever. */
 export const TTL = {
   tokenInfo: 60 * 60 * 24,
   walletPnl: 60 * 10,
-  closedTrades: 0,
-  currentTrades: 60 * 5,
+  closedTrades: 60 * 60 * 24 * 7, // past windows can't change; a week keeps Redis from filling up
+  currentTrades: 60 * 10, // matches the 10-minute rounding of window ends (lib/periods.ts)
   prices: 60,
   balances: 60,
 } as const;
