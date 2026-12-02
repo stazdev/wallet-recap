@@ -1,0 +1,11 @@
+# Never upload local secrets or dev-only files when deploying from this folder.
+# Production settings live in Vercel's Environment Variables, not in files.
+.env
+.env.*
+!.env.example
+.devnet/
+docs/
+fixtures/
+scripts/
+.next/
+node_modules/
