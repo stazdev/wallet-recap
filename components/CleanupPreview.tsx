@@ -162,6 +162,8 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
           setReceipt({ recovered: 0, closed: 0, burned: 0, sold, soldLamports, txs: sellReceipts, skipped });
           return;
         }
+        // Say what actually happened (a sale that didn't go through, no buyers…), not a generic line.
+        if (skipped.length) throw new Error(skipped.map((s) => `${s.label}: ${s.reason}`).join(" "));
         throw new Error("Nothing left to clean: every account changed since the preview.");
       }
 
@@ -319,6 +321,12 @@ function Progress({
             </li>
           ))}
         </ol>
+      )}
+      {!error && (phase === "sellSign" || phase === "signing") && (
+        <p className="mt-4 text-[13px] leading-snug text-ink-soft">
+          Check your wallet. If no window opened, click your wallet&apos;s icon in the browser toolbar. Approve within a minute, or the
+          network expires it.
+        </p>
       )}
     </section>
   );
