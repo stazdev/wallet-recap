@@ -366,6 +366,10 @@ Returns every token account with its bucket and reason, counts and dollar value 
 
 Returns a 1200×630 PNG share card in the app's flat theme (Geist font, green/red number, lime tile with the coin's logo or flat bars). Logos are only loaded from CoinGecko's image hosts.
 
+### `POST /api/share` and `GET /s/{id}`
+
+The share sheet saves the card (known fields only, length-limited, CoinGecko logo hosts only) in Upstash for a year and gets back an 8-character id. `/s/{id}` is the short link people post; the same card always gets the same id. If saving fails, the sheet falls back to the long `/share?…` link.
+
 ### `GET /share?…same parameters…`
 
 The link people share. Its Open Graph and X card tags point at `/api/og`, so X, Telegram and WhatsApp show the card as a large preview; visitors see the card and a **See my recap** button. In the app, **Share** opens a sheet with the preview, **Post on X** (pre-written post + link), the phone's share menu where available, **Copy link** and **Save image**.
