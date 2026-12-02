@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { shareQuery, type SharePayload } from "@/lib/share";
+import { shareImagePath, type SharePayload } from "@/lib/share";
 
 /** Link-preview tags for a shared card (X, Telegram, WhatsApp…). */
 export function shareMetadata(card: SharePayload | null): Metadata {
   if (!card) return { title: "Wallet Recap", description: "A weekly, monthly and yearly story of a Solana wallet." };
-  const image = `/api/og?${shareQuery(card)}`;
+  const image = shareImagePath(card);
   const title = card.value ? `${card.title}: ${card.value.replace(/^~/, "about ")}` : card.title;
   const description = card.context ?? "A weekly, monthly and yearly story of a Solana wallet.";
   return {
@@ -23,7 +23,7 @@ export function SharePreview({ card }: { card: SharePayload | null }) {
       {card ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={`/api/og?${shareQuery(card)}`}
+          src={shareImagePath(card)}
           alt={card.value ? `${card.title}: ${card.value}` : card.title}
           width={1200}
           height={630}

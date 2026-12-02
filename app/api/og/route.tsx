@@ -50,7 +50,10 @@ export async function GET(req: NextRequest) {
     ...(regular ? [{ name: "Geist", data: regular, weight: 500 as const, style: "normal" as const }] : []),
     ...(bold ? [{ name: "Geist", data: bold, weight: 700 as const, style: "normal" as const }] : []),
   ];
-  const valueSize = value.length > 14 ? 92 : value.length > 9 ? 116 : 136;
+  // "~+$1,669" looks odd this big: show "+$1,669" with a small "about" label instead.
+  const estimate = value.startsWith("~");
+  const shown = estimate ? value.slice(1) : value;
+  const valueSize = shown.length > 14 ? 92 : shown.length > 9 ? 116 : 136;
 
   return new ImageResponse(
     (
@@ -62,20 +65,18 @@ export async function GET(req: NextRequest) {
             {wallet && <div style={{ display: "flex", background: "rgba(255,255,255,0.6)", borderRadius: 999, padding: "10px 22px", fontSize: 24, color: SOFT }}>{wallet}</div>}
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", marginTop: "auto", marginBottom: "auto" }}>
-            <div style={{ display: "flex", fontSize: 40, fontWeight: 500, color: SOFT }}>{title}</div>
-            {value && (
-              <div style={{ display: "flex", fontSize: valueSize, fontWeight: 700, letterSpacing: -4, lineHeight: 1, marginTop: 14, color: tone(value) }}>{value}</div>
+          {/* Bottom-left stays clear: X lays its own caption over that corner. */}
+          <div style={{ display: "flex", flexDirection: "column", marginTop: 64 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <div style={{ display: "flex", fontSize: 40, fontWeight: 500, color: SOFT }}>{title}</div>
+              {estimate && (
+                <div style={{ display: "flex", fontSize: 22, fontWeight: 500, color: SOFT, background: "rgba(255,255,255,0.7)", borderRadius: 999, padding: "6px 14px" }}>about</div>
+              )}
+            </div>
+            {shown && (
+              <div style={{ display: "flex", fontSize: valueSize, fontWeight: 700, letterSpacing: -4, lineHeight: 1, marginTop: 14, color: tone(value) }}>{shown}</div>
             )}
             {context && <div style={{ display: "flex", fontSize: 28, lineHeight: 1.3, marginTop: 22, maxWidth: 660 }}>{context}</div>}
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 30, fontWeight: 700 }}>
-              <div style={{ display: "flex", width: 34, height: 34, borderRadius: 10, background: LIME }} />
-              Wallet Recap
-            </div>
-            <div style={{ display: "flex", fontSize: 22, color: SOFT }}>Data by CoinGecko API</div>
           </div>
         </div>
 
@@ -85,13 +86,14 @@ export async function GET(req: NextRequest) {
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            justifyContent: "center",
+            justifyContent: "space-between",
             width: 360,
             borderRadius: 40,
             background: LIME,
-            gap: 24,
+            padding: "56px 28px 36px",
           }}
         >
+          <div style={{ display: "flex", height: 1 }} />
           {safeLogo ? (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 24 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -105,6 +107,15 @@ export async function GET(req: NextRequest) {
               ))}
             </div>
           )}
+
+          {/* Branding and the required CoinGecko credit, clear of X's caption */}
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 28, fontWeight: 700 }}>
+              <div style={{ display: "flex", width: 26, height: 26, borderRadius: 8, background: GRAPHITE }} />
+              Wallet Recap
+            </div>
+            <div style={{ display: "flex", fontSize: 20, color: SOFT }}>Data by CoinGecko API</div>
+          </div>
         </div>
       </div>
     ),

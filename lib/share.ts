@@ -14,6 +14,15 @@ export interface SharePayload {
 
 const KEYS: (keyof SharePayload)[] = ["title", "value", "context", "period", "wallet", "symbol", "logo"];
 
+/**
+ * Bump when the share image design changes: X and browsers cache images by URL,
+ * so the same card would otherwise keep its old picture.
+ */
+export const SHARE_IMAGE_VERSION = "2";
+
+/** Address of the share image for a card. */
+export const shareImagePath = (p: SharePayload) => `/api/og?${shareQuery(p)}&v=${SHARE_IMAGE_VERSION}`;
+
 export function shareQuery(p: SharePayload): string {
   const q = new URLSearchParams();
   for (const k of KEYS) if (p[k]) q.set(k, p[k]!);
@@ -29,7 +38,7 @@ export function readShare(sp: Record<string, string | string[] | undefined>): Sh
 export function shareText(p: SharePayload) {
   // "~+$1,672" reads oddly in a post; say "about +$1,672".
   const what = p.value ? `${p.title}: ${p.value.replace(/^~/, "about ")}` : p.title;
-  return `${what}${p.period ? ` (${p.period})` : ""}. My Solana wallet recap, data by @coingecko_api`;
+  return `${what}${p.period ? ` (${p.period})` : ""}. My Solana wallet recap, data by CoinGecko`;
 }
 
 /** Public address of the site, for absolute URLs in link previews. */
