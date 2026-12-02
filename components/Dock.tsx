@@ -35,6 +35,10 @@ export function Dock() {
   ];
   const itemClass = (disabled: boolean) => `dock-item icon-btn size-[52px] ${disabled ? "pointer-events-none opacity-40" : ""}`;
 
+  // Not on the home screen: it would cover "Show my recap" on phones, and Recap/Health
+  // can't be used there until an address is entered anyway.
+  if (screen === "home") return null;
+
   return (
     <nav ref={ref} className="fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[max(env(safe-area-inset-bottom),18px)]" aria-label="Main">
       <div className="glass flex items-center gap-2.5 rounded-full p-2">
