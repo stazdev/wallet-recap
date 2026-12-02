@@ -103,9 +103,8 @@ export function ShareSheet({ card, onClose }: { card: SharePayload; onClose: () 
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={image} alt={card.value ? `${card.title}: ${card.value}` : card.title} width={1200} height={630} className="aspect-[1200/630] w-full rounded-[20px] bg-white/60" />
 
-        <p className="mt-3 truncate text-center font-mono text-xs text-ink-soft">
-          {linkReady ? link.replace(/^https?:\/\//, "") : "Making your link…"}
-        </p>
+        {/* Full address (with https://) so a link copied from this text works anywhere. */}
+        <p className="mt-3 select-all truncate text-center font-mono text-xs text-ink-soft">{linkReady ? link : "Making your link…"}</p>
 
         <div className="mt-3 flex flex-col gap-2.5">
           <button onClick={postOnX} disabled={!linkReady} className={`btn-dark ${btn}`}>
