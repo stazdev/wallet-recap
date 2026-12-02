@@ -155,7 +155,7 @@ export function CleanupPreview({ accounts, onDone }: { accounts: ClassifiedAccou
         ...chosen.filter((a) => a.bucket !== "sweep").map((a): CleanupAction => ({ kind: a.bucket === "dead" ? "burn_close" : "close", account: a })),
         ...nowEmpty.map((a): CleanupAction => ({ kind: "close", account: a })),
       ];
-      const { kept, dropped } = actions.length ? await refreshActions(connection, owner, actions) : { kept: [], dropped: [] };
+      const { kept, dropped } = actions.length ? await refreshActions(connection, owner, actions, new Set(nowEmpty.map((a) => a.account))) : { kept: [], dropped: [] };
       for (const d of dropped) skipped.push({ label: label(d.action.account), reason: d.reason });
       if (!kept.length) {
         if (sold) {

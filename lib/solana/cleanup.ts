@@ -33,8 +33,23 @@ function instructionsFor(action: CleanupAction, owner: PublicKey): TransactionIn
  * Safety rule 3: re-fetch balances right before building. Any account whose
  * on-chain state no longer matches what the user previewed is dropped.
  */
-export async function refreshActions(connection: Connection, owner: string, actions: CleanupAction[]) {
-  const fresh = new Map((await getTokenAccounts(connection, owner)).map((a) => [a.account, a]));
+export async function refreshActions(
+  connection: Connection,
+  owner: string,
+  actions: CleanupAction[],
+  /** Accounts sold seconds ago: the RPC can lag, so wait (up to ~10s) for them to read empty. */
+  justSold: Set<string> = new Set(),
+) {
+  let fresh = new Map((await getTokenAccounts(connection, owner)).map((a) => [a.account, a]));
+  for (let tries = 0; tries < 6; tries++) {
+    const lagging = [...justSold].some((acc) => {
+      const now = fresh.get(acc);
+      return now && now.amountRaw !== "0";
+    });
+    if (!lagging) break;
+    await new Promise((r) => setTimeout(r, 1500));
+    fresh = new Map((await getTokenAccounts(connection, owner)).map((a) => [a.account, a]));
+  }
   const kept: CleanupAction[] = [];
   const dropped: { action: CleanupAction; reason: string }[] = [];
   for (const act of actions) {
