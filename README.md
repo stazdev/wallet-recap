@@ -56,11 +56,19 @@ It's built for a **casual user, not a pro trader**. The test for every screen: c
 
 ## Screenshots
 
-_TODO: add 2–4 screenshots or GIFs._
+Taken on a phone-sized screen with the demo wallet (`DLw4…zBtQ`).
 
-| Wrapped card | Weekly card | Wallet health | Cleanup receipt |
+| Home | Weekly recap | Coins you traded | Coin tree |
 |---|---|---|---|
-| _soon_ | _soon_ | _soon_ | _soon_ |
+| <img src="screenshots/home.png" width="200" alt="Home screen: paste a wallet or try the demo, pick Wrapped, week or month"> | <img src="screenshots/weekly.png" width="200" alt="Weekly recap card: your week in one number"> | <img src="screenshots/coins.png" width="200" alt="Coins you traded card with a branching coin chart"> | <img src="screenshots/coin-tree.png" width="200" alt="Full coin tree with buy and sell branches per coin"> |
+
+| Best trade | Trader type | Wrapped summary | Wallet health |
+|---|---|---|---|
+| <img src="screenshots/best-trade.png" width="200" alt="Best trade of the year card"> | <img src="screenshots/trader-type.png" width="200" alt="Trader type card: The Swing Trader"> | <img src="screenshots/wrapped-summary.png" width="200" alt="Wrapped summary with net result, trades, tokens and volume"> | <img src="screenshots/health.png" width="200" alt="Wallet health: keep, dead, empty and sweep buckets with SOL to get back"> |
+
+**Share image** (made by `/api/og`, shown when a recap link is posted on X or WhatsApp):
+
+<img src="screenshots/share-image.png" width="600" alt="Share image: Your trader type, The Swing Trader, Data by CoinGecko API">
 
 ---
 
