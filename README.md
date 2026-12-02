@@ -76,7 +76,7 @@ _TODO: add 2–4 screenshots or GIFs._
 | Wallet health classification | ✅ Rules working on real wallets |
 | Cleanup transactions (close, burn + close) | ✅ Sign-and-send flow in the app; cleanup code tested end to end on devnet (`npm run test:cleanup`); not yet tried on a mainnet junk wallet |
 | Dust sweep via Jupiter | ⬜ Stub (should-have) |
-| Share card image | ✅ Route works; visual design still to match the app theme |
+| Share card | ✅ Flat-theme image, share page with X/Telegram link previews, share sheet (Post on X, copy link, save image) |
 | UI | ✅ Flat frosted theme with GSAP motion on landing, story, summary and health |
 
 ---
@@ -324,6 +324,7 @@ Each endpoint should report `HTTP 200`. Responses are saved in `fixtures/`.
 | `UPSTASH_REDIS_REST_URL` | Optional | Server | Without Upstash, an in-memory cache is used (fine locally, lost on restart) |
 | `UPSTASH_REDIS_REST_TOKEN` | Optional | Server | |
 | `NEXT_PUBLIC_DEMO_WALLET` | Optional | Browser | Shows a "Try a demo wallet" button |
+| `NEXT_PUBLIC_SITE_URL` | Optional | Both | Public address used in share-link previews. On Vercel the production URL is detected automatically |
 
 `.env` and `.env.local` are git-ignored. Only `.env.example` is committed.
 
@@ -361,9 +362,13 @@ Errors: `400` for an invalid address or period, `502`/`503` when CoinGecko is un
 
 Returns every token account with its bucket and reason, counts and dollar value per bucket, and `recoverableLamports`.
 
-### `GET /api/og?title=&value=&context=&period=`
+### `GET /api/og?title=&value=&context=&period=&wallet=&symbol=&logo=`
 
-Returns a 1200×630 PNG share card.
+Returns a 1200×630 PNG share card in the app's flat theme (Geist font, green/red number, lime tile with the coin's logo or flat bars). Logos are only loaded from CoinGecko's image hosts.
+
+### `GET /share?…same parameters…`
+
+The link people share. Its Open Graph and X card tags point at `/api/og`, so X, Telegram and WhatsApp show the card as a large preview; visitors see the card and a **See my recap** button. In the app, **Share** opens a sheet with the preview, **Post on X** (pre-written post + link), the phone's share menu where available, **Copy link** and **Save image**.
 
 ---
 
