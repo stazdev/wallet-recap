@@ -102,7 +102,7 @@ function plainError(err: unknown, logs: string[] | null): string {
 /** Network errors in plain words. Nothing here means money moved: these never landed. */
 export function plainSendError(raw: string): string {
   if (/blockhash not found|block height exceeded|expired/i.test(raw))
-    return "You took a little too long to approve, so the network expired it. Try again and approve within a minute.";
+    return "The network didn't pick it up in time, so it expired and nothing was sent. Try again; if your wallet waits long for approval, approve within a minute.";
   if (/insufficient (funds|lamports)|0x1\b/i.test(raw)) return "Not enough SOL to pay the network fee.";
   if (/slippage|0x1771|exceeds desired/i.test(raw)) return "The price moved while you were approving. Try again.";
   return "The network didn't accept it. Nothing was sent, so try again.";
@@ -116,14 +116,45 @@ export async function sendSequential(
   const results: { signature?: string; error?: string }[] = [];
   for (const [i, tx] of signed.entries()) {
     try {
-      const signature = await connection.sendTransaction(tx, { maxRetries: 3 });
-      const latest = await connection.getLatestBlockhash("confirmed");
-      const conf = await connection.confirmTransaction({ signature, ...latest }, "confirmed");
-      results.push(conf.value.err ? { signature, error: plainSendError(JSON.stringify(conf.value.err)) } : { signature });
+      results.push(await sendUntilLanded(connection, tx));
     } catch (e) {
       results.push({ error: plainSendError(e instanceof Error ? e.message : String(e)) });
     }
     onProgress?.(i + 1, signed.length);
   }
   return results;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Busy networks drop transactions. Every transaction was simulated before signing, so send it
+ * without preflight and re-send it every 2 seconds until it lands or its own blockhash expires.
+ */
+async function sendUntilLanded(connection: Connection, tx: VersionedTransaction): Promise<{ signature?: string; error?: string }> {
+  const raw = tx.serialize();
+  const signature = await connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 });
+  for (let round = 1; ; round++) {
+    await sleep(2000);
+    // A rate-limited or failed status check just waits for the next round.
+    const status = await connection
+      .getSignatureStatuses([signature])
+      .then((r) => r.value[0])
+      .catch(() => undefined);
+    if (status?.err) return { signature, error: plainSendError(JSON.stringify(status.err)) };
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return { signature };
+    const valid =
+      round % 3 !== 0 ||
+      (await connection
+        .isBlockhashValid(tx.message.recentBlockhash, { commitment: "confirmed" })
+        .then((r) => r.value)
+        .catch(() => true));
+    if (!valid) {
+      await sleep(2000); // one last look: it may have landed in the final blocks
+      const last = (await connection.getSignatureStatuses([signature], { searchTransactionHistory: true })).value[0];
+      if (last && !last.err) return { signature };
+      return { error: plainSendError(last?.err ? JSON.stringify(last.err) : "expired") };
+    }
+    connection.sendRawTransaction(raw, { skipPreflight: true, maxRetries: 0 }).catch(() => {});
+  }
 }
