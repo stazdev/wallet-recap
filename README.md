@@ -7,7 +7,7 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko API)**, **Analy
 | | |
 |---|---|
 | **Live app** | https://wallet-recap.vercel.app |
-| **Demo video** | _TODO: link (under 3 minutes)_ |
+| **Demo video** | https://youtu.be/4kp_IFrUctE (2 minutes) |
 | **Demo wallet** | `DLw4jXF2bdjJ7y3da8W64NhddYSx2SZmB4xtEwwQzBtQ` |
 | **Data** | [CoinGecko API](https://www.coingecko.com/en/api) |
 
