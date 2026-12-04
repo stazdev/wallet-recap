@@ -11,6 +11,8 @@ Built for the **Long Tail hackathon (Superteam Earn × CoinGecko API)**, **Analy
 | **Demo wallet** | `DLw4jXF2bdjJ7y3da8W64NhddYSx2SZmB4xtEwwQzBtQ` |
 | **Data** | [CoinGecko API](https://www.coingecko.com/en/api) |
 
+> **Wallet note:** Solflare currently blocks cleanup transactions on wallet-recap.vercel.app with a "Scam site detected" warning. The site isn't on Solflare's public blocklists, so this looks like an automated flag on a new `vercel.app` domain. **Use Phantom or Backpack to try the cleanup.** Recaps, wallet health and sharing work with any wallet, or with just a pasted address. Cleanup transactions are built in your browser, simulated, and shown in full before you sign. The app never holds funds or keys.
+
 ---
 
 ## What it does
